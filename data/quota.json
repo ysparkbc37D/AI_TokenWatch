@@ -14,7 +14,6 @@
                    "argonWeeklyLeft":  4
                },
     "antigravity":  {
-                        "running":  true,
                         "plan":  "Google AI Pro",
                         "groups":  [
                                        {
@@ -49,7 +48,7 @@
                                                                "name":  "Weekly Limit Remaining",
                                                                "left":  100,
                                                                "disabled":  false,
-                                                               "resetTime":  1795623649000
+                                                               "resetTime":  1795625505000
                                                            },
                                                            {
                                                                "bucketId":  "3p-5h",
@@ -57,7 +56,7 @@
                                                                "name":  "Five Hour Limit Remaining",
                                                                "left":  100,
                                                                "disabled":  false,
-                                                               "resetTime":  1795036849000
+                                                               "resetTime":  1795038705000
                                                            }
                                                        ]
                                        },
@@ -100,7 +99,7 @@
                                                          "Claude and GPT models (weekly)"
                                                      ],
                                            "left":  100,
-                                           "resetTime":  1795623649000,
+                                           "resetTime":  1795625505000,
                                            "group":  "Claude and GPT models",
                                            "window":  "weekly"
                                        },
@@ -109,7 +108,7 @@
                                                          "Claude and GPT models (5h)"
                                                      ],
                                            "left":  100,
-                                           "resetTime":  1795036849000,
+                                           "resetTime":  1795038705000,
                                            "group":  "Claude and GPT models",
                                            "window":  "5h"
                                        },
@@ -157,6 +156,7 @@
                                                     "left":  null
                                                 }
                                             ],
-                        "lastUpdated":  "2026-11-19T01:22:53.5569701+09:00"
+                        "lastUpdated":  "2026-11-19T01:52:45.0276616+09:00",
+                        "running":  false
                     }
 }

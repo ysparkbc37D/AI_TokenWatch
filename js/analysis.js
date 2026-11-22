@@ -19,6 +19,7 @@
     x = /^(Gemini\s+[\d.]+\s+[A-Za-z0-9]+)(?:\s*\([^)]*\))?/i.exec(m);
     if (x) return x[1];
     if (/^codex-auto-review$/i.test(m)) return 'Codex Auto Review';
+    if (/^gpt-reserve$/i.test(m)) return 'GPT Reserve';
     return m;
   }
 
@@ -314,8 +315,8 @@
     const savedCostKrw = Math.round(savedCostUsd * 1400);
 
     // 2. 모델 적정 분배율 (30점 만점)
-    // 고비용 플래그십 모델(Opus, Pro, Argon, Hydrogen, Astra 등) 편중도 점검
-    const heavyW = (sum.byModel || []).filter((m) => /opus|pro|argon|hydrogen|astra|6\.1|orchestrator/i.test(m.model)).reduce((a, m) => a + m.w, 0);
+    // 고비용 플래그십 모델(Opus, Pro, Argon, Hydrogen, Neon, Fable, Astra 등) 편중도 점검
+    const heavyW = (sum.byModel || []).filter((m) => /opus|pro|argon|hydrogen|neon|fable|astra|6\.1|reserve|orchestrator/i.test(m.model)).reduce((a, m) => a + m.w, 0);
     const heavyRatio = c.w > 0 ? (heavyW / c.w) * 100 : 0;
     let modelScore = 30;
     if (heavyRatio > 95) modelScore = 14;
@@ -343,21 +344,21 @@
 
     const alerts = [];
     if (cacheRate >= 60) {
-      alerts.push({ lv: 'good', icon: '💎', title: '프롬프트 캐시 최적화 우수', desc: `캐시 적중률 ${Math.round(cacheRate)}% 달성! 약 ${savedTokens.toLocaleString('ko-KR')} 토큰 (약 ₩${savedCostKrw.toLocaleString('ko-KR')} 상당)을 낭비 없이 아꼈습니다.` });
+      alerts.push({ lv: 'good', icon: 'cache', title: '프롬프트 캐시 최적화 우수', desc: `캐시 적중률 ${Math.round(cacheRate)}% 달성! 약 ${savedTokens.toLocaleString('ko-KR')} 토큰 (약 ₩${savedCostKrw.toLocaleString('ko-KR')} 상당)을 낭비 없이 아꼈습니다.` });
     } else {
-      alerts.push({ lv: 'warn', icon: '💡', title: '캐시 활용도 개선 여지', desc: `캐시 적중률이 ${Math.round(cacheRate)}%입니다. 반복 질문 시 프로젝트 문서나 CLAUDE.md 등을 앞단에 두면 캐시 적중률이 높아집니다.` });
+      alerts.push({ lv: 'warn', icon: 'tip', title: '캐시 활용도 개선 여지', desc: `캐시 적중률이 ${Math.round(cacheRate)}%입니다. 반복 질문 시 프로젝트 문서나 CLAUDE.md 등을 앞단에 두면 캐시 적중률이 높아집니다.` });
     }
 
     if (heavyRatio > 85) {
-      alerts.push({ lv: 'warn', icon: '⚖️', title: '플래그십(Opus/Argon/Hydrogen) 집중', desc: `전체 토큰의 ${Math.round(heavyRatio)}%가 최상위 모델입니다. 단순 탐색·테스트는 Sonnet, Flash, Carbon 등을 쓰면 한도가 훨씬 오래갑니다.` });
+      alerts.push({ lv: 'warn', icon: 'scale', title: '플래그십 모델 집중', desc: `전체 토큰의 ${Math.round(heavyRatio)}%가 최상위 플래그십 모델입니다. 단순 탐색·테스트는 Sonnet, Haiku, Flash, Carbon 등을 쓰면 한도가 훨씬 오래갑니다.` });
     } else {
-      alerts.push({ lv: 'good', icon: '🎯', title: '적정 모델 황금 분배', desc: `용도별로 가벼운 모델과 고성능 모델을 알뜰하게 조합하여 불필요한 과금과 한도 소진을 막고 있습니다.` });
+      alerts.push({ lv: 'good', icon: 'target', title: '적정 모델 황금 분배', desc: `용도별로 가벼운 모델과 고성능 모델을 알뜰하게 조합하여 불필요한 과금과 한도 소진을 막고 있습니다.` });
     }
 
     if (avgTokensPerTurn > 120000) {
-      alerts.push({ lv: 'bad', icon: '✂️', title: '대화 컨텍스트 비대화 주의', desc: `답변 1회당 평균 ${Math.round(avgTokensPerTurn / 1e4)}만 토큰이 재전송되고 있습니다. 작업 단위가 끝나면 /compact 하거나 새 세션으로 분리하세요.` });
+      alerts.push({ lv: 'bad', icon: 'scissors', title: '대화 컨텍스트 비대화 주의', desc: `답변 1회당 평균 ${Math.round(avgTokensPerTurn / 1e4)}만 토큰이 재전송되고 있습니다. 작업 단위가 끝나면 /compact 하거나 새 세션으로 분리하세요.` });
     } else {
-      alerts.push({ lv: 'good', icon: '⚡', title: '슬림한 대화 맥락 유지', desc: `답변당 평균 ${Math.round(avgTokensPerTurn / 1e3)}k 토큰으로 컨텍스트를 간결하고 낭비 없이 유지하고 있습니다.` });
+      alerts.push({ lv: 'good', icon: 'zap', title: '슬림한 대화 맥락 유지', desc: `답변당 평균 ${Math.round(avgTokensPerTurn / 1e3)}k 토큰으로 컨텍스트를 간결하고 낭비 없이 유지하고 있습니다.` });
     }
 
     return {

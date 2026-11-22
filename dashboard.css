@@ -16,9 +16,12 @@
   --violet: #a78bfa;
   --pink: #f472b6;
   --good: #34d399;
+  --ok: var(--good);
   --warn: #fbbf24;
   --bad: #fb7185;
   --info: #60a5fa;
+  --muted: var(--sub);
+  --border: var(--line);
   --glow: 0 0 0 1px rgba(56, 189, 248, .04), 0 10px 30px rgba(0, 0, 0, .35);
   color-scheme: dark;
 }
@@ -26,6 +29,10 @@
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 html, body { margin: 0; }
+a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible {
+  outline: 2px solid var(--gem);
+  outline-offset: 2px;
+}
 body {
   min-height: 100vh;
   background:
@@ -569,6 +576,30 @@ main {
   color: #34d399;
 }
 .group-title { font-size: 10.5px; letter-spacing: .14em; text-transform: uppercase; color: var(--sub); margin: 4px 0 -4px; }
+.ag-models-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px dashed rgba(255, 255, 255, 0.08);
+}
+.ag-model-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 11px;
+  color: var(--text);
+  white-space: nowrap;
+}
+.ag-model-pct {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  font-size: 10.5px;
+}
 
 /* ---------- 토큰 분석 ---------- */
 .donut-wrap { display: flex; gap: 16px; align-items: center; }
@@ -587,6 +618,8 @@ main {
 .stat span { display: block; font-size: 11px; color: var(--sub); }
 .stat b { font-size: 16px; font-variant-numeric: tabular-nums; }
 
+.tbl-wrap { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; margin-top: 10px; }
+.tbl-wrap table.tbl { margin-top: 0; }
 table.tbl { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 10px; }
 .tbl th { text-align: left; font-size: 10.5px; letter-spacing: .1em; text-transform: uppercase; color: var(--faint); font-weight: 600; padding: 6px 6px; border-bottom: 1px solid var(--line); }
 .tbl td { padding: 7px 6px; border-bottom: 1px solid rgba(29, 43, 71, .6); font-variant-numeric: tabular-nums; }
@@ -879,11 +912,21 @@ body {
   font-size: 12.5px;
   border-left: 3px solid;
 }
-.f-alert.lv-good { background: rgba(52, 211, 153, 0.08); border-color: #34d399; }
-.f-alert.lv-warn { background: rgba(245, 158, 11, 0.08); border-color: #f59e0b; }
-.f-alert.lv-bad  { background: rgba(244, 63, 94, 0.08);  border-color: #f43f5e; }
-.f-alert.lv-info { background: rgba(56, 189, 248, 0.08); border-color: #38bdf8; }
-.f-alert-icon { font-size: 15px; line-height: 1.2; }
+.f-alert.lv-good { background: rgba(52, 211, 153, 0.08); border-color: #34d399; --alert-c: #34d399; }
+.f-alert.lv-warn { background: rgba(245, 158, 11, 0.08); border-color: #f59e0b; --alert-c: #f59e0b; }
+.f-alert.lv-bad  { background: rgba(244, 63, 94, 0.08);  border-color: #f43f5e; --alert-c: #f43f5e; }
+.f-alert.lv-info { background: rgba(56, 189, 248, 0.08); border-color: #38bdf8; --alert-c: #38bdf8; }
+.f-alert-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  flex: none;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--alert-c, var(--gem));
+}
 .f-alert-body b { display: block; color: #fff; margin-bottom: 2px; }
 .f-alert-body span { color: var(--muted); line-height: 1.4; }
 
@@ -985,5 +1028,13 @@ body {
   .trend-card .chart.trend {
     min-height: 180px;
     height: clamp(180px, 55vh, 230px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation: none !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

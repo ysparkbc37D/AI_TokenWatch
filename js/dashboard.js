@@ -32,6 +32,7 @@
 
   const S = {
     quota: null, hist: [], histAg: [], histCx: [], report: null, serverOk: null,
+    dataSource: null, lastSyncAt: null,
     range: initialRange, period: store.get('td.period', 7),
     company: store.get('td.company', 'all'),
     hidden: new Set(store.get('td.hidden', []))
@@ -134,8 +135,8 @@
   const PAGE = document.body.dataset.page || 'all';
 
   const AG_LABEL_MAP = {
-    'Gemini Models (5h)': 'Gemini 5시간 (Hydrogen/Flash)',
-    'Gemini Models (weekly)': 'Gemini 주간 (Hydrogen/Flash)',
+    'Gemini Models (5h)': 'Gemini 5시간 (Neon/Hydrogen/Flash)',
+    'Gemini Models (weekly)': 'Gemini 주간 (Neon/Hydrogen/Flash)',
     'Gemini 4 Argon (weekly)': 'Gemini 4 Argon',
     'Claude and GPT models (weekly)': 'Claude 5.5/GPT (Antigravity 주간)',
     'Claude and GPT models (5h)': 'Claude 5.5/GPT (Antigravity 5시간)'
@@ -414,6 +415,26 @@
     const gemBadgeText = L.agRunning ? 'Antigravity 연동' : (L.agGroups.length || L.ag.length) ? '꺼짐 (마지막 값)' : '대기 중';
     const gemBadgeKind = L.agRunning ? 'live' : (L.agGroups.length || L.ag.length) ? 'stale' : 'off';
     const modGemini = makeModule('gemini', 'Google Gemini', COLOR.gemini, gemBadgeText, gemBadgeKind, gemItems);
+    if (L.agAvailableModels && L.agAvailableModels.length) {
+      const strip = document.createElement('div');
+      strip.className = 'ag-models-strip';
+      strip.title = 'Antigravity에서 감지된 활성 모델 목록';
+      L.agAvailableModels.forEach((m) => {
+        const chipEl = document.createElement('span');
+        chipEl.className = 'ag-model-chip';
+        const nm = document.createElement('span');
+        nm.textContent = m.name;
+        chipEl.append(nm);
+        if (m.left != null) {
+          const pc = document.createElement('span');
+          pc.className = `ag-model-pct ${lvClass(100 - m.left)}`;
+          pc.textContent = `${Math.round(m.left)}%`;
+          chipEl.append(pc);
+        }
+        strip.append(chipEl);
+      });
+      modGemini.append(strip);
+    }
 
     // 2. Anthropic Claude Module
     const claudeItems = [];
@@ -619,11 +640,33 @@
     if ($('#aiPayload')) $('#aiPayload').textContent = JSON.stringify(lastPayload, null, 2);
   }
 
+  const ALERT_SVGS = {
+    cache: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12l4 6-10 12L2 9z"/><path d="M11 3 8 9l4 12 4-12-3-6"/><path d="M2 9h20"/></svg>',
+    tip: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M15.09 14c.18-.98.65-1.74 1.41-2.5A4.65 4.65 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .23 2.23 1.5 3.5A4.61 4.61 0 0 1 8.91 14"/></svg>',
+    scale: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m16 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/><path d="m2 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/><path d="M7 21h10"/><path d="M12 3v18"/><path d="M3 7h2c2 0 5-1 7-2 2 1 5 2 7 2h2"/></svg>',
+    target: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>',
+    scissors: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><line x1="20" x2="8.12" y1="4" y2="15.88"/><line x1="14.47" x2="20" y1="14.48" y2="20"/><line x1="8.12" x2="12" y1="8.12" y2="12"/></svg>',
+    zap: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>'
+  };
+
   // ---------- 전체 ----------
   function render(full) {
     const L = live();
     const now = Date.now();
-    chip('chipServer', S.serverOk === false ? 'off' : S.serverOk ? 'live' : 'wait', S.serverOk === false ? '서버 꺼짐 · 실행 파일을 다시 눌러 주세요' : '');
+    const srvKind = S.serverOk === false ? 'off' : S.serverOk ? (S.dataSource === 'snapshot' ? 'stale' : 'live') : 'wait';
+    const srvTip = S.serverOk === false
+      ? '서버 꺼짐 · 실행 파일을 다시 눌러 주세요'
+      : S.dataSource === 'snapshot'
+        ? `정적 스냅샷 모드 · 마지막 로드 ${S.lastSyncAt ? ago(now - S.lastSyncAt) : '방금'}`
+        : `로컬 서버 실시간 연동 · 마지막 갱신 ${S.lastSyncAt ? ago(now - S.lastSyncAt) : '방금'}`;
+    chip('chipServer', srvKind, srvTip);
+    const srvChipTxt = $('#chipServer span:last-child');
+    if (srvChipTxt) srvChipTxt.textContent = S.dataSource === 'snapshot' ? '스냅샷' : '서버';
+    const srvEl = $('#serverAddr');
+    if (srvEl) {
+      const modeLabel = S.dataSource === 'snapshot' ? '정적 스냅샷 (GitHub Sync)' : `로컬 서버 ${API ? 'localhost:8089' : location.host}`;
+      srvEl.textContent = S.lastSyncAt ? `${modeLabel} · ${clock(S.lastSyncAt)} 갱신` : modeLabel;
+    }
     chip('chipClaude', !L.claude ? 'wait' : now - L.claude.at > STALE ? 'stale' : 'live', L.claude ? `마지막 수신 ${ago(now - L.claude.at)}` : '확장 프로그램 신호 없음');
     chip('chipGpt', L.gpt ? 'live' : 'wait', L.gpt ? `Codex 기록 ${ago(now - L.gpt.at)}` : 'Codex 기록 없음');
     chip('chipAg', L.agRunning ? 'live' : L.ag.length ? 'stale' : 'wait', L.agAt ? `마지막 ${ago(now - L.agAt)}` : 'Antigravity 꺼짐');
@@ -683,7 +726,17 @@
       alertsEl.replaceChildren(...f.alerts.map((al) => {
         const div = document.createElement('div');
         div.className = `f-alert lv-${al.lv}`;
-        div.innerHTML = `<span class="f-alert-icon">${al.icon}</span><div class="f-alert-body"><b>${al.title}</b><span>${al.desc}</span></div>`;
+        const iconSpan = document.createElement('span');
+        iconSpan.className = 'f-alert-icon';
+        iconSpan.innerHTML = ALERT_SVGS[al.icon] || ALERT_SVGS.zap;
+        const body = document.createElement('div');
+        body.className = 'f-alert-body';
+        const b = document.createElement('b');
+        b.textContent = al.title;
+        const sp = document.createElement('span');
+        sp.textContent = al.desc;
+        body.append(b, sp);
+        div.append(iconSpan, body);
         return div;
       }));
     }
@@ -740,28 +793,30 @@
     if (isGhPages && staticFallbacks[path]) {
       try {
         const rStatic = await fetch(`${staticFallbacks[path]}?_t=${Date.now()}`, { cache: 'no-store' });
-        if (rStatic.ok) return await rStatic.json();
+        if (rStatic.ok) { S.dataSource = 'snapshot'; S.lastSyncAt = Date.now(); return await rStatic.json(); }
       } catch {}
     }
 
     try {
       const url = base ? `${base}${path}` : path;
       const r = await fetch(`${url}${url.includes('?') ? '&' : '?'}_t=${Date.now()}`, { cache: 'no-store' });
-      if (r.ok) return await r.json();
+      if (r.ok) { S.dataSource = 'live'; S.lastSyncAt = Date.now(); return await r.json(); }
       throw new Error(`HTTP ${r.status}`);
     } catch (err) {
       // 로컬 서버 연결 실패 시 스냅샷 데이터로 자동 폴백
       if (staticFallbacks[path]) {
         try {
           const rStatic = await fetch(`${staticFallbacks[path]}?_t=${Date.now()}`, { cache: 'no-store' });
-          if (rStatic.ok) return await rStatic.json();
+          if (rStatic.ok) { S.dataSource = 'snapshot'; S.lastSyncAt = Date.now(); return await rStatic.json(); }
         } catch {}
       }
       throw err;
     }
   }
 
+  let pollTimer = null;
   async function pollQuota() {
+    clearTimeout(pollTimer);
     const isGhPages = !getBaseApi() && (location.hostname.endsWith('github.io') || location.hostname.includes('github.io'));
     let delay = isGhPages ? 60000 : 15000;
     try {
@@ -771,7 +826,7 @@
       if (changed) loadHistory();
     } catch { S.serverOk = false; delay = isGhPages ? 60000 : 15000; }
     render();
-    setTimeout(pollQuota, delay);
+    pollTimer = setTimeout(pollQuota, delay);
   }
   async function loadHistory() {
     const sort = (a) => (Array.isArray(a) ? a.filter((p) => Number.isFinite(p.t)).sort((x, y) => x.t - y.t) : []);

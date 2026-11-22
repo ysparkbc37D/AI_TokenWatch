@@ -67,12 +67,12 @@
   <main>
     <!-- 1행: Gemini 전용 KPI 4개 -->
     <section class="card kpi span-3" id="kpi1" style="--accent: var(--gem)">
-      <div class="kpi-label"><i></i>Gemini 4 Hydrogen · 3.8 Flash (5h)</div>
+      <div class="kpi-label"><i></i>Gemini 4 · 5시간 세션</div>
       <div class="kpi-row"><div class="kpi-value">–</div><svg class="kpi-spark" aria-hidden="true"></svg></div>
       <div class="kpi-sub">–</div>
     </section>
     <section class="card kpi span-3" id="kpi2" style="--accent: #60a5fa">
-      <div class="kpi-label"><i></i>Gemini 4 Hydrogen · 3.8 Flash (주간)</div>
+      <div class="kpi-label"><i></i>Gemini 4 · 주간 공유 한도</div>
       <div class="kpi-row"><div class="kpi-value">–</div><svg class="kpi-spark" aria-hidden="true"></svg></div>
       <div class="kpi-sub">–</div>
     </section>
@@ -134,10 +134,10 @@
     <section class="card span-5">
       <div class="card-head"><h2>일별 Gemini 토큰</h2><span class="hint" id="barsHint">입력 환산 토큰 추이</span></div>
       <div class="chart bars" id="bars"><div class="tip" id="barsTip" hidden></div></div>
-      <table class="tbl">
+      <div class="tbl-wrap"><table class="tbl">
         <thead><tr><th>모델</th><th>제공자</th><th class="num">답변</th><th class="num">입력 환산</th><th class="num">캐시</th></tr></thead>
         <tbody id="modelRows"></tbody>
-      </table>
+      </table></div>
     </section>
 
     <section class="card span-3">

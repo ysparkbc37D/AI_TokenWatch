@@ -99,9 +99,13 @@
     <!-- 2행: Claude 추이 + 한도 현황 -->
     <section class="card span-8 trend-card">
       <div class="card-head">
-        <h2>Claude 사용률 추이</h2>
-        <span class="hint">5시간 세션 및 주간 한도 실시간 사용률 %</span>
+        <h2 id="trendTitle">Claude 사용률 추이</h2>
+        <span class="hint" id="trendHint">5시간 세션 및 주간 한도 실시간 사용률 %</span>
         <div class="right">
+          <div class="seg" id="trendModeSeg">
+            <button type="button" data-tmode="tokens">토큰 추이</button>
+            <button type="button" data-tmode="quota">한도 %</button>
+          </div>
           <div class="seg" id="rangeSeg">
             <button type="button" data-range="21600000">6시간</button>
             <button type="button" data-range="86400000">24시간</button>

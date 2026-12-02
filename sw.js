@@ -2,7 +2,7 @@
  * AI 토큰 관제 PWA Service Worker (sw.js)
  * 오프라인 캐싱 & 원격 PWA 지원
  */
-const CACHE_NAME = 'llm-token-vault-v4';
+const CACHE_NAME = 'llm-token-vault-v5';
 const PRECACHE_ASSETS = [
   './',
   './index.html',

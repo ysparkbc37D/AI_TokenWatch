@@ -34,6 +34,7 @@
     quota: null, hist: [], histAg: [], histCx: [], report: null, serverOk: null,
     dataSource: null, lastSyncAt: null,
     range: initialRange, period: store.get('td.period', 7),
+    trendMode: store.get('td.trendMode', 'auto'),
     company: store.get('td.company', 'all'),
     hidden: new Set(store.get('td.hidden', []))
   };
@@ -182,6 +183,96 @@
     else if (PAGE === 'chatgpt') filtered = all.filter((s) => s.provider === 'ChatGPT');
 
     return filtered.filter((s) => s.values.some((v) => v != null));
+  }
+
+  function buildHourlyMap() {
+    const map = {};
+    for (const h of (S.report && S.report.hourly) || []) {
+      const p = A.provider(h.src);
+      const k = `${h.d}|${h.h}|${p}`;
+      map[k] = (map[k] || 0) + (Number(h.w) || 0);
+    }
+    return map;
+  }
+
+  function localActivity() {
+    const now = Date.now();
+    const hMap = buildHourlyMap();
+    const hNow = new Date(now); hNow.setMinutes(0, 0, 0);
+    const endH = hNow.getTime();
+    const res = { Claude: { rolling5h: 0, active24h: false, week7d: 0, month30d: 0, models7d: [] },
+                  Gemini: { rolling5h: 0, active24h: false, week7d: 0, month30d: 0, models7d: [] },
+                  ChatGPT: { rolling5h: 0, active24h: false, week7d: 0, month30d: 0, models7d: [] },
+                  total5h: 0, total7d: 0 };
+    const provs = ['Claude', 'Gemini', 'ChatGPT'];
+    for (let i = 0; i < 24; i++) {
+      const d = new Date(endH - i * HOUR);
+      const dk = A.dayKey(d);
+      const hr = d.getHours();
+      for (const p of provs) {
+        const w = hMap[`${dk}|${hr}|${p}`] || 0;
+        if (w > 0) {
+          res[p].active24h = true;
+          if (i < 5) { res[p].rolling5h += w; res.total5h += w; }
+        }
+      }
+    }
+    if (S.report) {
+      for (const p of provs) {
+        const s7 = A.summarize(S.report, 7, p);
+        const s30 = A.summarize(S.report, 30, p);
+        res[p].week7d = s7.cur.w || 0;
+        res[p].month30d = s30.cur.w || 0;
+        res[p].models7d = s7.byModel || [];
+        res.total7d += res[p].week7d;
+      }
+    }
+    return res;
+  }
+
+  function niceCeil(v) {
+    if (!v || v <= 0) return 1000;
+    const exp = Math.pow(10, Math.floor(Math.log10(v)));
+    const f = v / exp;
+    const m = f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10;
+    return m * exp;
+  }
+
+  function hourlyTokenSeries(range) {
+    if (!S.report || !Array.isArray(S.report.hourly)) return { times: [], series: [], yMax: 1000 };
+    const hMap = buildHourlyMap();
+    const hNow = new Date(); hNow.setMinutes(0, 0, 0);
+    const endMs = hNow.getTime();
+    const stepHours = range > DAY ? 6 : 1;
+    const steps = range <= 6 * HOUR ? 6 : range <= DAY ? 24 : 28;
+    const times = [];
+    for (let i = steps; i >= 0; i--) times.push(endMs - i * stepHours * HOUR);
+
+    const defs = [
+      { id: 'tok:Claude', name: 'Claude (토큰)', color: COLOR.claude, provider: 'Claude' },
+      { id: 'tok:Gemini', name: 'Gemini / Antigravity (토큰)', color: COLOR.gemini, provider: 'Gemini' },
+      { id: 'tok:ChatGPT', name: 'ChatGPT / Codex (토큰)', color: COLOR.gpt, provider: 'ChatGPT' }
+    ];
+    let targetDefs = defs;
+    if (PAGE === 'gemini') targetDefs = defs.filter((d) => d.provider === 'Gemini');
+    else if (PAGE === 'claude') targetDefs = defs.filter((d) => d.provider === 'Claude');
+    else if (PAGE === 'chatgpt') targetDefs = defs.filter((d) => d.provider === 'ChatGPT');
+
+    let maxVal = 0;
+    const series = targetDefs.map((def) => {
+      const values = times.map((t) => {
+        let sum = 0;
+        for (let k = 0; k < stepHours; k++) {
+          const d = new Date(t - k * HOUR);
+          sum += hMap[`${A.dayKey(d)}|${d.getHours()}|${def.provider}`] || 0;
+        }
+        if (sum > maxVal) maxVal = sum;
+        return sum;
+      });
+      return Object.assign({}, def, { values });
+    }).filter((s) => s.values.some((v) => v > 0));
+
+    return { times, series, yMax: niceCeil(maxVal * 1.15) };
   }
 
   // ---------- KPI ----------
@@ -371,6 +462,23 @@
     const m = /Models within this group:\s*(.+)$/i.exec(desc);
     return m ? m[1].split(',').map((s) => s.trim()).filter(Boolean).join(' · ') : '';
   }
+  function localUsageRow(color, who, what, pctVal, rightText, metaLeft, metaRight, cls = 'lv-ok') {
+    const li = document.createElement('li');
+    li.innerHTML = '<div class="lim-top"><span class="who"></span><span class="what"></span><span class="pct"></span></div><div class="lim-bar"><i></i></div><div class="lim-meta"><span class="reset"></span><span class="pace"></span></div>';
+    li.style.setProperty('--c', color);
+    $('.who', li).textContent = who;
+    $('.what', li).textContent = what;
+    $('.what', li).title = what;
+    const pct = $('.pct', li);
+    pct.textContent = rightText;
+    if (cls) pct.classList.add(cls);
+    $('i', li).style.width = `${Math.max(0, Math.min(100, pctVal || 0))}%`;
+    $('.reset', li).textContent = metaLeft || '';
+    const pace = $('.pace', li);
+    pace.textContent = metaRight || '';
+    if (metaRight) pace.className = `pace ${cls}`;
+    return li;
+  }
   function limitRow(color, who, what, used, resetAt, windowMs, note, disabled, stale, updatedAt) {
     const now = Date.now();
     const li = document.createElement('li');
@@ -436,15 +544,18 @@
     return mod;
   }
 
-  function renderLimits(L) {
+  function renderLimits(L, act) {
     const wrap = $('#companyModules');
     if (!wrap) return;
     const now = Date.now();
+    const A0 = act || localActivity();
+    const share = (v, tot) => (tot > 0 ? Math.round((v / tot) * 100) : 0);
 
     // 1. Google Gemini Module
     const gemItems = [];
     const gemGroups = (L.agGroups || []).filter((g) => !/claude|gpt/i.test(g.name));
-    if (gemGroups.length) {
+    const hasLiveAg = gemGroups.length > 0 && !L.agAuthBlocked && !L.agStale;
+    if (hasLiveAg) {
       gemGroups.forEach((g) => {
         const grpModels = extractGroupModels(g.description);
         g.buckets.forEach((b) => {
@@ -454,6 +565,11 @@
           gemItems.push(limitRow(color, who, what, b.used, b.resetTime, b.windowMs, null, b.disabled, b.stale, L.agAt));
         });
       });
+    } else if (A0.Gemini.week7d > 0 || A0.Gemini.rolling5h > 0) {
+      const sh5 = share(A0.Gemini.rolling5h, A0.total5h);
+      const sh7 = share(A0.Gemini.week7d, A0.total7d);
+      gemItems.push(localUsageRow('#34d399', '5시간', '최근 5시간 Antigravity 토큰', sh5, V.fmtNum(A0.Gemini.rolling5h), '로컬 대화 로그 실시간 집계', A0.total5h > 0 ? `3사 중 ${sh5}%` : '대기 중'));
+      gemItems.push(localUsageRow('#38bdf8', '주간', '최근 7일 Antigravity 토큰', sh7, V.fmtNum(A0.Gemini.week7d), L.agAuthBlocked ? '쿼터 API 미지원 · 로그 누적' : '7일 누적 입력 환산', `3사 중 ${sh7}% 비중`));
     } else if (L.ag.length) {
       const gemModels = L.ag.filter((m) => !/claude|gpt/i.test(m.names.join(' ')));
       if (gemModels.length) {
@@ -464,8 +580,8 @@
     } else {
       gemItems.push(limitRow(COLOR.gemini, '연결 대기', 'Antigravity 를 켜면 자동으로 읽습니다', null, null, null));
     }
-    const gemBadgeText = L.agAuthBlocked ? '로그 연동 (쿼터 미제공)' : L.agRunning ? 'Antigravity 연동' : (L.agGroups.length || L.ag.length) ? '꺼짐 (마지막 값)' : '대기 중';
-    const gemBadgeKind = L.agAuthBlocked ? 'stale' : L.agRunning ? 'live' : (L.agGroups.length || L.ag.length) ? 'stale' : 'off';
+    const gemBadgeText = hasLiveAg ? 'Antigravity 연동' : A0.Gemini.active24h ? '로컬 로그 실시간' : L.agAuthBlocked ? '로그 연동 (대기)' : '대기 중';
+    const gemBadgeKind = hasLiveAg || A0.Gemini.active24h ? 'live' : (L.agGroups.length || L.ag.length || A0.Gemini.week7d > 0) ? 'stale' : 'off';
     const modGemini = makeModule('gemini', 'Google Gemini', COLOR.gemini, gemBadgeText, gemBadgeKind, gemItems);
     if (L.agAvailableModels && L.agAvailableModels.length && !L.agStale) {
       const strip = document.createElement('div');
@@ -486,17 +602,45 @@
         strip.append(chipEl);
       });
       modGemini.append(strip);
+    } else if (A0.Gemini.models7d.length) {
+      const strip = document.createElement('div');
+      strip.className = 'ag-models-strip';
+      strip.title = '최근 7일 로컬 로그에서 집계된 모델 비중';
+      const seenNames = new Map();
+      A0.Gemini.models7d.forEach((m) => {
+        const nm = A.prettyModel(m.model);
+        seenNames.set(nm, (seenNames.get(nm) || 0) + m.w);
+      });
+      [...seenNames.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6).forEach(([name, w]) => {
+        const chipEl = document.createElement('span');
+        chipEl.className = 'ag-model-chip';
+        const nm = document.createElement('span');
+        nm.textContent = name;
+        const pc = document.createElement('span');
+        pc.className = 'ag-model-pct lv-ok';
+        pc.textContent = `${share(w, A0.Gemini.week7d)}%`;
+        chipEl.append(nm, pc);
+        strip.append(chipEl);
+      });
+      modGemini.append(strip);
     }
 
     // 2. Anthropic Claude Module
     const claudeItems = [];
-    if (L.claude) {
+    const hasLiveClaude = !!(L.claude && !L.claude.stale);
+    if (hasLiveClaude) {
       claudeItems.push(limitRow(COLOR.claude, '5시간', 'Claude 웹 세션 한도', L.claude.five, L.claude.fiveReset, 5 * HOUR, null, false, L.claude.fiveStale, L.claude.at));
       claudeItems.push(limitRow(COLOR.claudeW, '주간', 'Claude 웹 모든 모델 한도', L.claude.week, L.claude.weekReset, 7 * DAY, null, false, L.claude.weekStale, L.claude.at));
     } else {
-      claudeItems.push(limitRow(COLOR.claude, 'Chrome 확장', '확장 프로그램 설치 시 실시간 한도 표시', null, null, null));
+      if (A0.Claude.week7d > 0 || A0.Claude.rolling5h > 0) {
+        const sh5 = share(A0.Claude.rolling5h, A0.total5h);
+        const sh7 = share(A0.Claude.week7d, A0.total7d);
+        claudeItems.push(localUsageRow(COLOR.claude, '5시간', '최근 5시간 Claude Code 토큰', sh5, V.fmtNum(A0.Claude.rolling5h), 'Claude Code 로그 실시간 집계', A0.total5h > 0 ? `3사 중 ${sh5}%` : '대기 중'));
+        claudeItems.push(localUsageRow(COLOR.claudeW, '주간', '최근 7일 Claude Code 토큰', sh7, V.fmtNum(A0.Claude.week7d), '7일 누적 입력 환산', `3사 중 ${sh7}% 비중`));
+      }
+      claudeItems.push(localUsageRow('#64748b', '웹 한도', L.claude ? `Chrome 확장 마지막 수신 ${ago(now - L.claude.at)}` : 'Chrome 확장 프로그램 설치 시 웹 % 표시', 0, '미수신', 'claude.ai 로그인 + 확장 동기화 시 % 표시', '선택 연동', 'flat'));
     }
-    const agClaude = (L.agGroups || []).filter((g) => /claude/i.test(g.name));
+    const agClaude = (L.agGroups || []).filter((g) => /claude/i.test(g.name) && !L.agAuthBlocked && !L.agStale);
     agClaude.forEach((g) => {
       const grpModels = extractGroupModels(g.description);
       g.buckets.forEach((b) => {
@@ -505,20 +649,22 @@
         claudeItems.push(limitRow('#a78bfa', who, what, b.used, b.resetTime, b.windowMs, null, b.disabled, b.stale, L.agAt));
       });
     });
-    const claudeBadgeText = !L.claude ? '확장 신호 대기' : (L.claude.stale ? '만료 (재동기화)' : now - L.claude.at > STALE ? '지연됨' : '실시간 연동');
-    const claudeBadgeKind = !L.claude ? 'off' : (now - L.claude.at > STALE ? 'stale' : 'live');
+    const claudeBadgeText = hasLiveClaude ? (now - L.claude.at > STALE ? '지연됨' : '실시간 연동') : A0.Claude.active24h ? 'Claude Code 실시간' : (L.claude ? '웹 확장 대기' : '신호 대기');
+    const claudeBadgeKind = (hasLiveClaude && now - L.claude.at <= STALE) || A0.Claude.active24h ? 'live' : (L.claude || A0.Claude.week7d > 0 ? 'stale' : 'off');
     const modClaude = makeModule('claude', 'Anthropic Claude', COLOR.claude, claudeBadgeText, claudeBadgeKind, claudeItems);
 
     // 3. OpenAI ChatGPT Module
     const gptItems = [];
-    if (L.gptWins.length) {
+    if (L.gptWins.length && !L.gpt.stale) {
       L.gptWins.forEach((g, i) => {
         gptItems.push(limitRow(i ? COLOR.gpt2 : COLOR.gpt, windowName(g.windowMin), 'Codex 사용 한도', g.used, g.resetsAt, g.windowMin * MIN, g.at ? `기록 ${ago(now - g.at)}` : '', false, g.stale, g.at));
       });
+    } else if (A0.ChatGPT.month30d > 0) {
+      gptItems.push(localUsageRow(COLOR.gpt, '30일', 'Codex 누적 토큰', Math.min(100, Math.max(5, share(A0.ChatGPT.week7d, A0.total7d))), V.fmtNum(A0.ChatGPT.month30d), L.gpt ? `한도 기록 ${ago(now - L.gpt.at)}` : '최근 30일 기록', A0.ChatGPT.week7d > 0 ? `7일 ${V.fmtNum(A0.ChatGPT.week7d)}` : '최근 7일 미사용', 'flat'));
     } else {
-      gptItems.push(limitRow(COLOR.gpt, 'Codex 기록', 'Codex 를 사용하면 한도가 자동으로 채워집니다', null, null, null));
+      gptItems.push(localUsageRow('#64748b', 'Codex 기록', '최근 30일 Codex 사용 내역 없음', 0, '0', 'Codex 를 사용하면 자동으로 집계됩니다', '', 'flat'));
     }
-    const agGpt = (L.agGroups || []).filter((g) => /gpt/i.test(g.name) && !/claude/i.test(g.name));
+    const agGpt = (L.agGroups || []).filter((g) => /gpt/i.test(g.name) && !/claude/i.test(g.name) && !L.agAuthBlocked && !L.agStale);
     agGpt.forEach((g) => {
       const grpModels = extractGroupModels(g.description);
       g.buckets.forEach((b) => {
@@ -527,8 +673,8 @@
         gptItems.push(limitRow(COLOR.gpt2, who, what, b.used, b.resetTime, b.windowMs, null, b.disabled, b.stale, L.agAt));
       });
     });
-    const gptBadgeText = L.gpt ? (L.gpt.stale ? '스냅샷 만료' : 'Codex 연동') : '기록 없음';
-    const gptBadgeKind = !L.gpt ? 'off' : (L.gpt.stale ? 'stale' : 'live');
+    const gptBadgeText = (L.gpt && !L.gpt.stale) ? 'Codex 연동' : A0.ChatGPT.active24h ? 'Codex 실시간' : A0.ChatGPT.month30d > 0 ? '30일 기록' : '미사용';
+    const gptBadgeKind = (L.gpt && !L.gpt.stale) || A0.ChatGPT.active24h ? 'live' : A0.ChatGPT.month30d > 0 ? 'stale' : 'off';
     const modGpt = makeModule('gpt', 'OpenAI ChatGPT', COLOR.gpt, gptBadgeText, gptBadgeKind, gptItems);
 
     if (PAGE === 'gemini') {
@@ -547,8 +693,33 @@
 
   // ---------- 추이 ----------
   function renderTrend() {
-    const times = bucketTimes(S.range, S.range <= 6 * HOUR ? 73 : S.range <= DAY ? 97 : 169);
-    const all = trendSeries(times);
+    const pctTimes = bucketTimes(S.range, S.range <= 6 * HOUR ? 73 : S.range <= DAY ? 97 : 169);
+    const pctSeries = trendSeries(pctTimes);
+    const tok = hourlyTokenSeries(S.range);
+    const effectiveMode = S.trendMode === 'quota' ? 'quota' : S.trendMode === 'tokens' ? 'tokens' : (pctSeries.length ? 'quota' : 'tokens');
+    const isTokens = effectiveMode === 'tokens';
+
+    const modeSeg = $('#trendModeSeg');
+    if (modeSeg) {
+      modeSeg.querySelectorAll('button').forEach((b) => {
+        b.setAttribute('aria-selected', String(b.dataset.tmode === effectiveMode));
+      });
+    }
+    const titleEl = $('#trendTitle');
+    const hintEl = $('#trendHint');
+    if (titleEl && hintEl) {
+      const provLabel = PAGE === 'gemini' ? 'Gemini' : PAGE === 'claude' ? 'Claude' : PAGE === 'chatgpt' ? 'ChatGPT' : '실시간';
+      if (isTokens) {
+        titleEl.textContent = PAGE === 'all' ? '실시간 토큰 사용 추이' : `${provLabel} 토큰 추이`;
+        hintEl.textContent = '시간대별 입력 환산 토큰 · 로컬 로그 실시간 집계';
+      } else {
+        titleEl.textContent = PAGE === 'all' ? '5시간 & 주간 사용률 추이' : `${provLabel} 사용률 추이`;
+        hintEl.textContent = PAGE === 'all' ? '5시간 단기 세션 · 주간 공유 쿼터 실시간 비교' : '세션 및 주간 한도 사용률 %';
+      }
+    }
+
+    const times = isTokens ? tok.times : pctTimes;
+    const all = isTokens ? tok.series : pctSeries;
     const legend = $('#trendLegend');
     const trendEl = $('#trend');
     if (!legend || !trendEl) return;
@@ -568,9 +739,24 @@
     }));
     const shown = all.filter((s) => !S.hidden.has(s.id));
     const emptyEl = $('#trendEmpty');
-    if (emptyEl) emptyEl.hidden = all.length > 0;
+    if (emptyEl) {
+      emptyEl.hidden = all.length > 0;
+      if (all.length === 0) {
+        emptyEl.textContent = isTokens ? '선택한 기간의 토큰 사용 기록이 없습니다' : '최근 한도 % 기록이 없습니다 · [토큰 추이] 탭에서 실시간 그래프를 확인할 수 있습니다';
+      }
+    }
     const two = (n) => String(n).padStart(2, '0');
-    V.lineChart(trendEl, times, shown, {
+    V.lineChart(trendEl, times, shown, isTokens ? {
+      yMax: tok.yMax,
+      padL: 54,
+      warnLine: false,
+      yLabel: (v) => (v === 0 ? '0' : V.fmtNum(v)),
+      valLabel: (v) => V.fmtNum(v),
+      tLabel: (t) => { const d = new Date(t); return S.range > DAY ? `${d.getMonth() + 1}/${d.getDate()}` : `${two(d.getHours())}:00`; },
+      tipTime: (t) => (S.range > DAY ? when(t) : `${when(t).replace(/:00$/, '시대')}`),
+      tip: $('#trendTip'),
+      ticks: S.range > DAY ? 7 : 6
+    } : {
       yLabel: (v) => `${v}%`,
       tLabel: (t) => { const d = new Date(t); return S.range > DAY ? `${d.getMonth() + 1}/${d.getDate()}` : `${two(d.getHours())}:${two(d.getMinutes())}`; },
       tipTime: (t) => when(t),
@@ -704,6 +890,7 @@
   // ---------- 전체 ----------
   function render(full) {
     const L = live();
+    const act = localActivity();
     const now = Date.now();
     const srvKind = S.serverOk === false ? 'off' : S.serverOk ? (S.dataSource === 'snapshot' ? 'stale' : 'live') : 'wait';
     const srvTip = S.serverOk === false
@@ -719,15 +906,19 @@
       const modeLabel = S.dataSource === 'snapshot' ? '정적 스냅샷 (GitHub Sync)' : `로컬 서버 ${API ? 'localhost:8089' : location.host}`;
       srvEl.textContent = S.lastSyncAt ? `${modeLabel} · ${clock(S.lastSyncAt)} 갱신` : modeLabel;
     }
-    chip('chipClaude', !L.claude ? 'wait' : now - L.claude.at > STALE ? 'stale' : 'live', L.claude ? `마지막 수신 ${ago(now - L.claude.at)}` : '확장 프로그램 신호 없음');
-    chip('chipGpt', !L.gpt ? 'wait' : L.gpt.stale ? 'stale' : 'live', L.gpt ? `Codex 기록 ${ago(now - L.gpt.at)}` : 'Codex 기록 없음');
-    chip('chipAg', L.agAuthBlocked ? 'stale' : L.agRunning ? 'live' : L.ag.length ? 'stale' : 'wait', L.agAuthBlocked ? 'Antigravity 로그 연동 중 · 최신 빌드는 쿼터 API 미지원' : L.agAt ? `마지막 ${ago(now - L.agAt)}` : 'Antigravity 꺼짐');
+    const claudeLiveWeb = !!(L.claude && now - L.claude.at <= STALE);
+    chip('chipClaude', claudeLiveWeb || act.Claude.active24h ? 'live' : (L.claude ? 'stale' : 'wait'),
+      claudeLiveWeb ? `웹 확장 실시간 (${ago(now - L.claude.at)})` : act.Claude.active24h ? 'Claude Code 로컬 로그 실시간 집계 중' : L.claude ? `마지막 수신 ${ago(now - L.claude.at)}` : '확장 프로그램 신호 없음');
+    chip('chipGpt', (L.gpt && !L.gpt.stale) || act.ChatGPT.active24h ? 'live' : (L.gpt || act.ChatGPT.month30d > 0 ? 'stale' : 'wait'),
+      L.gpt ? `Codex 기록 ${ago(now - L.gpt.at)}` : 'Codex 최근 기록 없음');
+    chip('chipAg', (L.agRunning && !L.agAuthBlocked) || act.Gemini.active24h ? 'live' : (L.agAuthBlocked || L.ag.length ? 'stale' : 'wait'),
+      act.Gemini.active24h && L.agAuthBlocked ? '로컬 토큰 로그 실시간 집계 중 · 쿼터 API 미지원' : L.agAuthBlocked ? 'Antigravity 로그 연동 중 · 쿼터 API 미지원' : L.agAt ? `마지막 ${ago(now - L.agAt)}` : 'Antigravity 꺼짐');
     if ($('#guideSetup')) $('#guideSetup').hidden = !!L.claude || S.serverOk === false;
 
     const targetProv = PAGE === 'gemini' ? 'Gemini' : PAGE === 'claude' ? 'Claude' : PAGE === 'chatgpt' ? 'ChatGPT' : null;
     const sum = S.report ? A.summarize(S.report, S.period, targetProv) : null;
     renderKpis(L, sum);
-    renderLimits(L);
+    renderLimits(L, act);
     if (full) {
       renderAnalysis(sum);
       renderFrugality(sum);
@@ -889,7 +1080,7 @@
     renderTrend();
   }
   async function loadTokens() {
-    try { S.report = await getJson('/api/tokens'); render(true); } catch { /* 서버 상태는 pollQuota 가 표시 */ }
+    try { S.report = await getJson('/api/tokens'); render(true); renderTrend(); } catch { /* 서버 상태는 pollQuota 가 표시 */ }
     loadVault();
   }
   async function loadVault() {
@@ -927,9 +1118,21 @@
       S.company = b.dataset.company || 'all';
       store.set('td.company', S.company);
       sync();
-      renderLimits(live());
+      renderLimits(live(), localActivity());
     });
     sync();
+  }
+
+  function bindTrendModeSeg() {
+    const seg = document.getElementById('trendModeSeg');
+    if (!seg) return;
+    seg.addEventListener('click', (e) => {
+      const b = e.target.closest('button[data-tmode]');
+      if (!b) return;
+      S.trendMode = b.dataset.tmode === 'quota' ? 'quota' : 'tokens';
+      store.set('td.trendMode', S.trendMode);
+      renderTrend();
+    });
   }
 
   // Gemini AI
@@ -1172,6 +1375,7 @@
   loadTokens();
   loadModels(false);
   bindCompanySeg();
+  bindTrendModeSeg();
   setInterval(tick, 15000);
   const syncInterval = 60000;
   setInterval(loadHistory, syncInterval);

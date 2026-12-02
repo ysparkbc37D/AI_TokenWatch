@@ -65,7 +65,7 @@
     box.querySelector('svg')?.remove();
     const W = box.clientWidth, H = box.clientHeight;
     if (!W || !H) return;
-    const pad = { l: 36, r: 10, t: 10, b: 24 };
+    const pad = { l: opts.padL || 36, r: 10, t: 10, b: 24 };
     const iw = W - pad.l - pad.r, ih = H - pad.t - pad.b;
     const yMax = opts.yMax || 100;
     const t0 = times[0], t1 = times[times.length - 1];
@@ -81,7 +81,7 @@
       el('line', { class: 'grid-l', x1: pad.l, x2: W - pad.r, y1: y(v), y2: y(v) }, svg);
       el('text', { class: 'axis', x: pad.l - 8, y: y(v) + 3.5, 'text-anchor': 'end' }, svg).textContent = opts.yLabel ? opts.yLabel(v) : `${v}`;
     }
-    if (yMax === 100) {
+    if (yMax === 100 && opts.warnLine !== false) {
       const y80 = y(80);
       const y100 = y(100);
       // 80%~100% 임계 구간 소프트 앰버 배경 밴드
@@ -180,6 +180,7 @@
       const head = document.createElement('b');
       head.textContent = opts.tipTime ? opts.tipTime(times[i]) : '';
       tip.append(head);
+      const fmtVal = opts.valLabel || ((v) => `${Math.round(v)}%`);
       series.forEach((s, si) => {
         const pt = getSeriesPoint(s, i);
         if (!pt) { dots[si].setAttribute('visibility', 'hidden'); return; }
@@ -204,11 +205,11 @@
         const spanVal = row.querySelector('.tip-val');
         spanName.textContent = s.name;
         if (pt.bridge) {
-          spanVal.textContent = `~${Math.round(pt.v)}%`;
+          spanVal.textContent = `~${fmtVal(pt.v)}`;
           spanVal.title = '이전 기록과 점선 보간';
           row.style.opacity = '0.75';
         } else {
-          spanVal.textContent = `${Math.round(pt.v)}%`;
+          spanVal.textContent = fmtVal(pt.v);
         }
         tip.append(row);
       });

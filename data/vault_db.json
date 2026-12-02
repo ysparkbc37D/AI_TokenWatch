@@ -1,5 +1,5 @@
 {
-    "updatedAt":  "2026-12-03T06:34:24.6247539+09:00",
+    "updatedAt":  "2026-12-03T07:04:24.5654491+09:00",
     "months":  {
                    "2026-11":  {
                                    "month":  "2026-11",
@@ -44,20 +44,20 @@
                                },
                    "2026-12":  {
                                    "month":  "2026-12",
-                                   "total":  75839042.549999982,
-                                   "in":  5420043,
-                                   "cw":  8123261,
-                                   "cr":  509754933,
-                                   "out":  1857886,
-                                   "turns":  1714,
+                                   "total":  78866043.749999985,
+                                   "in":  5420177,
+                                   "cw":  8509833,
+                                   "cr":  531039955,
+                                   "out":  1940916,
+                                   "turns":  1779,
                                    "byProvider":  {
                                                       "antigravity":  12889804.3,
-                                                      "claude":  62949238.25
+                                                      "claude":  65976239.45
                                                   },
                                    "byModel":  {
                                                    "gemini-4-neon-medium":  3187487,
                                                    "claude-haiku-5-5":  55714.3,
-                                                   "claude-opus-5-5":  62893523.95,
+                                                   "claude-opus-5-5":  65920525.150000006,
                                                    "gemini-4-neon-high":  4942528.8000000007,
                                                    "gemini-4-hydrogen-tiered-high":  76825.1,
                                                    "gemini-4-hydrogen-high":  4590549,
@@ -100,8 +100,8 @@
     "years":  {
                   "2026":  {
                                "year":  "2026",
-                               "total":  1131160376.049999,
-                               "turns":  28840,
+                               "total":  1134187377.249999,
+                               "turns":  28905,
                                "months":  [
                                               {
                                                   "month":  "2026-11",
@@ -146,20 +146,20 @@
                                               },
                                               {
                                                   "month":  "2026-12",
-                                                  "total":  75839042.549999982,
-                                                  "in":  5420043,
-                                                  "cw":  8123261,
-                                                  "cr":  509754933,
-                                                  "out":  1857886,
-                                                  "turns":  1714,
+                                                  "total":  78866043.749999985,
+                                                  "in":  5420177,
+                                                  "cw":  8509833,
+                                                  "cr":  531039955,
+                                                  "out":  1940916,
+                                                  "turns":  1779,
                                                   "byProvider":  {
                                                                      "antigravity":  12889804.3,
-                                                                     "claude":  62949238.25
+                                                                     "claude":  65976239.45
                                                                  },
                                                   "byModel":  {
                                                                   "gemini-4-neon-medium":  3187487,
                                                                   "claude-haiku-5-5":  55714.3,
-                                                                  "claude-opus-5-5":  62893523.95,
+                                                                  "claude-opus-5-5":  65920525.150000006,
                                                                   "gemini-4-neon-high":  4942528.8000000007,
                                                                   "gemini-4-hydrogen-tiered-high":  76825.1,
                                                                   "gemini-4-hydrogen-high":  4590549,

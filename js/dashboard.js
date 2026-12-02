@@ -1310,10 +1310,22 @@
   };
 
   // ---------- PWA 지원 (앱 설치 & 오프라인 캐시) ----------
+  let swReg = null;
   function initPwa() {
-    // 1. Service Worker 등록
+    // 1. Service Worker 등록 (sw.js 자체 HTTP 10분 캐시 우회 + 새 버전 활성화 시 자동 리로드)
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
-      navigator.serviceWorker.register('./sw.js').catch(() => {});
+      const hadController = !!navigator.serviceWorker.controller;
+      let reloaded = false;
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (hadController && !reloaded) {
+          reloaded = true;
+          location.reload();
+        }
+      });
+      navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then((reg) => {
+        swReg = reg;
+        reg.update().catch(() => {});
+      }).catch(() => {});
     }
 
     // 2. PWA 설치 프롬프트 (설치 가능한 환경에서만 버튼 표시)
@@ -1347,6 +1359,7 @@
       if (icon) icon.classList.add('spinning');
       btn.disabled = true;
       try {
+        if (swReg) swReg.update().catch(() => {});
         await Promise.allSettled([
           pollQuota(),
           loadHistory(),

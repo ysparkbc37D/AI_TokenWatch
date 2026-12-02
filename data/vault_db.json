@@ -1,72 +1,66 @@
 {
-    "updatedAt":  "2026-11-22T23:10:04.5078305+09:00",
+    "updatedAt":  "2026-12-03T00:33:50.1355694+09:00",
     "months":  {
-                   "2026-09":  {
-                                   "month":  "2026-09",
-                                   "total":  63321225.6,
-                                   "in":  16072175,
-                                   "cw":  0,
-                                   "cr":  393360256,
-                                   "out":  1582605,
-                                   "turns":  2796,
-                                   "byProvider":  {
-                                                      "codex":  63321225.6
-                                                  },
-                                   "byModel":  {
-                                                   "gpt-6-astra":  8059054.1999999993,
-                                                   "gpt-6-sol":  9245615,
-                                                   "gpt-5.6-sol":  26905058.600000005,
-                                                   "gpt-5.6-luna":  8580434.7999999989,
-                                                   "gpt-6-luna":  9900277.2000000011,
-                                                   "gpt-reserve":  630785.8
-                                               }
-                               },
-                   "2026-10":  {
-                                   "month":  "2026-10",
-                                   "total":  42245925.699999996,
-                                   "in":  12940077,
-                                   "cw":  0,
-                                   "cr":  220427087,
-                                   "out":  1452628,
-                                   "turns":  1629,
-                                   "byProvider":  {
-                                                      "codex":  15981394.2,
-                                                      "antigravity":  26264531.5
-                                                  },
-                                   "byModel":  {
-                                                   "gpt-6.1-sol":  11662288,
-                                                   "gpt-6-sol":  4319106.2,
-                                                   "Gemini 3.8 Flash (High)":  26264531.5
-                                               }
-                               },
                    "2026-11":  {
                                    "month":  "2026-11",
-                                   "total":  761828683.69999945,
-                                   "in":  135718594,
-                                   "cw":  31276798,
-                                   "cr":  4846953172,
-                                   "out":  20463755,
-                                   "turns":  22631,
+                                   "total":  906034890.7499994,
+                                   "in":  167511043,
+                                   "cw":  38898399,
+                                   "cr":  5619085340,
+                                   "out":  25598463,
+                                   "turns":  24308,
                                    "byProvider":  {
-                                                      "antigravity":  402167980.4,
-                                                      "claude":  314464622.30000007,
-                                                      "codex":  45196081
+                                                      "antigravity":  505274046.70000005,
+                                                      "claude":  400760844.04999995
                                                   },
                                    "byModel":  {
-                                                   "Gemini 3.8 Flash (High)":  149452188.20000005,
-                                                   "claude-opus-5-5":  274542227.15,
-                                                   "Gemini 4 Argon (High)":  244318914.80000004,
+                                                   "Orchestrator (Argon)":  43342570.900000006,
+                                                   "claude-opus-5-5":  360671679.15000004,
+                                                   "Gemini 3.8 Flash (High)":  219756495.8,
+                                                   "Orchestrator (Neon)":  21439666.700000003,
+                                                   "Gemini 4 Argon (High)":  14732814,
+                                                   "Gemini 4 Hydrogen (Medium)":  5046512.1,
+                                                   "Gemini 4 Neon (XHigh)":  1004710.5,
+                                                   "Gemini 3.8 Flash (Medium)":  13111289.8,
+                                                   "gemini-4-neon-medium":  1985088.0999999999,
+                                                   "Gemini 4 Argon (Medium)":  5232929.7000000011,
+                                                   "claude-opus-5-5-medium":  1589474.7000000002,
+                                                   "gemini-4-hydrogen-high":  22052826.900000002,
+                                                   "gemini-4-neon-high":  40255085,
+                                                   "gemini-4-neon-xhigh":  33839852.1,
                                                    "claude-fable-5-2":  5749065.8000000007,
-                                                   "gpt-6-sol":  5674867.8,
                                                    "claude-sonnet-5-5":  33867034.35,
-                                                   "gpt-6-luna":  4035480.2,
-                                                   "gpt-6.1-sol":  30378796.200000003,
-                                                   "gpt-5.6-luna":  2013377.0000000002,
-                                                   "Gemini 4 Argon (Medium)":  8396877.4,
-                                                   "claude-haiku-5-5":  306295,
-                                                   "gpt-6-astra":  2578167,
-                                                   "gpt-5.6-terra":  116743.8,
-                                                   "codex-auto-review":  398648.99999999994
+                                                   "gemini-pro-orchestrator-neon":  4237979.3999999994,
+                                                   "gemini-4-hydrogen-tiered-high":  318213.8,
+                                                   "Claude Opus 5.5 (Medium)":  2285037.7,
+                                                   "Gemini 4 Hydrogen (High)":  30232901.3,
+                                                   "Gemini 4 Neon (High)":  2360448.1999999997,
+                                                   "Gemini 4 Hydrogen (XHigh)":  31663634.500000004,
+                                                   "claude-haiku-5-5":  473064.75,
+                                                   "Claude Opus 5.5 (High)":  720014.9,
+                                                   "gemini-4-hydrogen-xhigh":  964785.1,
+                                                   "gemini-flash-worker-agy":  9101715.5
+                                               }
+                               },
+                   "2026-12":  {
+                                   "month":  "2026-12",
+                                   "total":  53532465.150000006,
+                                   "in":  2746594,
+                                   "cw":  5029635,
+                                   "cr":  374841374,
+                                   "out":  1402938,
+                                   "turns":  1267,
+                                   "byProvider":  {
+                                                      "antigravity":  8308638.6000000006,
+                                                      "claude":  45223826.550000004
+                                                  },
+                                   "byModel":  {
+                                                   "gemini-4-neon-medium":  3187487,
+                                                   "claude-haiku-5-5":  55714.3,
+                                                   "gemini-4-neon-high":  4034026.1,
+                                                   "claude-opus-5-5":  45168112.250000007,
+                                                   "gemini-4-hydrogen-high":  994711.10000000009,
+                                                   "Gemini 4 Neon (High)":  92414.4
                                                }
                                },
                    "2026-08":  {
@@ -84,80 +78,90 @@
                                                    "claude-opus-5":  97545142.55,
                                                    "claude-sonnet-5":  25476768.7
                                                }
+                               },
+                   "2026-10":  {
+                                   "month":  "2026-10",
+                                   "total":  26264531.5,
+                                   "in":  9172777,
+                                   "cw":  0,
+                                   "cr":  118188495,
+                                   "out":  1054581,
+                                   "turns":  901,
+                                   "byProvider":  {
+                                                      "antigravity":  26264531.5
+                                                  },
+                                   "byModel":  {
+                                                   "Gemini 3.8 Flash (High)":  25165348.1,
+                                                   "Gemini 3.8 Flash (Medium)":  1099183.4
+                                               }
                                }
                },
     "years":  {
                   "2026":  {
                                "year":  "2026",
-                               "total":  990417746.24999928,
-                               "turns":  28973,
+                               "total":  1108853798.6499989,
+                               "turns":  28393,
                                "months":  [
                                               {
-                                                  "month":  "2026-09",
-                                                  "total":  63321225.6,
-                                                  "in":  16072175,
-                                                  "cw":  0,
-                                                  "cr":  393360256,
-                                                  "out":  1582605,
-                                                  "turns":  2796,
-                                                  "byProvider":  {
-                                                                     "codex":  63321225.6
-                                                                 },
-                                                  "byModel":  {
-                                                                  "gpt-6-astra":  8059054.1999999993,
-                                                                  "gpt-6-sol":  9245615,
-                                                                  "gpt-5.6-sol":  26905058.600000005,
-                                                                  "gpt-5.6-luna":  8580434.7999999989,
-                                                                  "gpt-6-luna":  9900277.2000000011,
-                                                                  "gpt-reserve":  630785.8
-                                                              }
-                                              },
-                                              {
-                                                  "month":  "2026-10",
-                                                  "total":  42245925.699999996,
-                                                  "in":  12940077,
-                                                  "cw":  0,
-                                                  "cr":  220427087,
-                                                  "out":  1452628,
-                                                  "turns":  1629,
-                                                  "byProvider":  {
-                                                                     "codex":  15981394.2,
-                                                                     "antigravity":  26264531.5
-                                                                 },
-                                                  "byModel":  {
-                                                                  "gpt-6.1-sol":  11662288,
-                                                                  "gpt-6-sol":  4319106.2,
-                                                                  "Gemini 3.8 Flash (High)":  26264531.5
-                                                              }
-                                              },
-                                              {
                                                   "month":  "2026-11",
-                                                  "total":  761828683.69999945,
-                                                  "in":  135718594,
-                                                  "cw":  31276798,
-                                                  "cr":  4846953172,
-                                                  "out":  20463755,
-                                                  "turns":  22631,
+                                                  "total":  906034890.7499994,
+                                                  "in":  167511043,
+                                                  "cw":  38898399,
+                                                  "cr":  5619085340,
+                                                  "out":  25598463,
+                                                  "turns":  24308,
                                                   "byProvider":  {
-                                                                     "antigravity":  402167980.4,
-                                                                     "claude":  314464622.30000007,
-                                                                     "codex":  45196081
+                                                                     "antigravity":  505274046.70000005,
+                                                                     "claude":  400760844.04999995
                                                                  },
                                                   "byModel":  {
-                                                                  "Gemini 3.8 Flash (High)":  149452188.20000005,
-                                                                  "claude-opus-5-5":  274542227.15,
-                                                                  "Gemini 4 Argon (High)":  244318914.80000004,
+                                                                  "Orchestrator (Argon)":  43342570.900000006,
+                                                                  "claude-opus-5-5":  360671679.15000004,
+                                                                  "Gemini 3.8 Flash (High)":  219756495.8,
+                                                                  "Orchestrator (Neon)":  21439666.700000003,
+                                                                  "Gemini 4 Argon (High)":  14732814,
+                                                                  "Gemini 4 Hydrogen (Medium)":  5046512.1,
+                                                                  "Gemini 4 Neon (XHigh)":  1004710.5,
+                                                                  "Gemini 3.8 Flash (Medium)":  13111289.8,
+                                                                  "gemini-4-neon-medium":  1985088.0999999999,
+                                                                  "Gemini 4 Argon (Medium)":  5232929.7000000011,
+                                                                  "claude-opus-5-5-medium":  1589474.7000000002,
+                                                                  "gemini-4-hydrogen-high":  22052826.900000002,
+                                                                  "gemini-4-neon-high":  40255085,
+                                                                  "gemini-4-neon-xhigh":  33839852.1,
                                                                   "claude-fable-5-2":  5749065.8000000007,
-                                                                  "gpt-6-sol":  5674867.8,
                                                                   "claude-sonnet-5-5":  33867034.35,
-                                                                  "gpt-6-luna":  4035480.2,
-                                                                  "gpt-6.1-sol":  30378796.200000003,
-                                                                  "gpt-5.6-luna":  2013377.0000000002,
-                                                                  "Gemini 4 Argon (Medium)":  8396877.4,
-                                                                  "claude-haiku-5-5":  306295,
-                                                                  "gpt-6-astra":  2578167,
-                                                                  "gpt-5.6-terra":  116743.8,
-                                                                  "codex-auto-review":  398648.99999999994
+                                                                  "gemini-pro-orchestrator-neon":  4237979.3999999994,
+                                                                  "gemini-4-hydrogen-tiered-high":  318213.8,
+                                                                  "Claude Opus 5.5 (Medium)":  2285037.7,
+                                                                  "Gemini 4 Hydrogen (High)":  30232901.3,
+                                                                  "Gemini 4 Neon (High)":  2360448.1999999997,
+                                                                  "Gemini 4 Hydrogen (XHigh)":  31663634.500000004,
+                                                                  "claude-haiku-5-5":  473064.75,
+                                                                  "Claude Opus 5.5 (High)":  720014.9,
+                                                                  "gemini-4-hydrogen-xhigh":  964785.1,
+                                                                  "gemini-flash-worker-agy":  9101715.5
+                                                              }
+                                              },
+                                              {
+                                                  "month":  "2026-12",
+                                                  "total":  53532465.150000006,
+                                                  "in":  2746594,
+                                                  "cw":  5029635,
+                                                  "cr":  374841374,
+                                                  "out":  1402938,
+                                                  "turns":  1267,
+                                                  "byProvider":  {
+                                                                     "antigravity":  8308638.6000000006,
+                                                                     "claude":  45223826.550000004
+                                                                 },
+                                                  "byModel":  {
+                                                                  "gemini-4-neon-medium":  3187487,
+                                                                  "claude-haiku-5-5":  55714.3,
+                                                                  "gemini-4-neon-high":  4034026.1,
+                                                                  "claude-opus-5-5":  45168112.250000007,
+                                                                  "gemini-4-hydrogen-high":  994711.10000000009,
+                                                                  "Gemini 4 Neon (High)":  92414.4
                                                               }
                                               },
                                               {
@@ -175,10 +179,26 @@
                                                                   "claude-opus-5":  97545142.55,
                                                                   "claude-sonnet-5":  25476768.7
                                                               }
+                                              },
+                                              {
+                                                  "month":  "2026-10",
+                                                  "total":  26264531.5,
+                                                  "in":  9172777,
+                                                  "cw":  0,
+                                                  "cr":  118188495,
+                                                  "out":  1054581,
+                                                  "turns":  901,
+                                                  "byProvider":  {
+                                                                     "antigravity":  26264531.5
+                                                                 },
+                                                  "byModel":  {
+                                                                  "Gemini 3.8 Flash (High)":  25165348.1,
+                                                                  "Gemini 3.8 Flash (Medium)":  1099183.4
+                                                              }
                                               }
                                           ]
                            }
               },
-    "totalRows":  154,
+    "totalRows":  180,
     "engine":  "SQLite + Portable JSON Vault"
 }

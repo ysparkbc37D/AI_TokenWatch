@@ -35,9 +35,10 @@ $rxCxWrite  = New-Object regex '"cache_write_input_tokens":(\d+)', 'Compiled'
 $rxRateWin  = New-Object regex '"(primary|secondary)":\{"used_percent":([\d.]+),"window_minutes":(\d+),"resets_at":(\d+)', 'Compiled'
 $rxAgCr     = New-Object regex '"cache_read_tokens":(\d+)', 'Compiled'
 $rxAgTs     = New-Object regex '"created_at":"([^"]+)"', 'Compiled'
-$rxAgModel  = New-Object regex 'setting `Model Selection` from [^\s`]+ to (.+?)\.(?:\s*No need|\s*$|")', 'Compiled'
+$rxAgModel  = New-Object regex 'setting `Model Selection` from .*? to (.+?)\.(?:\s*No need|\s*$|")', 'Compiled'
 $rxAgProj1  = New-Object regex '(?i)[a-z]:\\\\(?:[^"''\\\/]+\\\\)*(?:00\.Projects|02\.Projects|Projects)\\\\([^"''\\\\\/]+)', 'Compiled'
 $rxAgProj2  = New-Object regex '(?i)"(?:Path|DirectoryPath|CommandLine)":\s*"([a-z]:\\[^"]+)"', 'Compiled'
+$tokCacheVer = 2
 $script:codexLimits = $null         # latest Codex rate limits seen in any log
 
 # Codex keeps its current log open for writing: open with full sharing so reading never fails
@@ -167,19 +168,26 @@ function Read-AntigravityLog([string]$path) {
     try {
     while ($null -ne ($line = $reader.ReadLine())) {
         if ($project -eq "(unknown)") {
+            $cand = $null
             $m1 = $rxAgProj1.Match($line)
             if ($m1.Success) {
-                $project = $m1.Groups[1].Value
+                $cand = $m1.Groups[1].Value
             } else {
                 $m2 = $rxAgProj2.Match($line)
-                if ($m2.Success) { $project = Get-ProjectName $m2.Groups[1].Value }
+                if ($m2.Success) { $cand = Get-ProjectName $m2.Groups[1].Value }
+            }
+            if ($cand) {
+                $cand = $cand.Trim()
+                if ($cand.Length -gt 0 -and $cand.Length -le 60 -and $cand -notmatch '[\r\n<>|?*()\[\]{}]' -and -not $cand.Contains('  ')) {
+                    $project = $cand
+                }
             }
         }
         if ($line.Contains('"source":"USER_EXPLICIT"') -or $line.Contains('"type":"USER_INPUT"')) {
             $mMod = $rxAgModel.Match($line)
             if ($mMod.Success) {
                 $rawModel = $mMod.Groups[1].Value.Trim()
-                if ($rawModel -and -not $rawModel.Contains("`n") -and -not $rawModel.Contains("`r")) { $model = $rawModel }
+                if ($rawModel -and $rawModel.Length -le 80 -and -not $rawModel.Contains("`n") -and -not $rawModel.Contains("`r")) { $model = $rawModel }
             }
         }
         if (-not $line.Contains('"input_tokens":')) { continue }
@@ -192,13 +200,20 @@ function Read-AntigravityLog([string]$path) {
         $out = if ($mOut.Success) { [double]$mOut.Groups[1].Value } else { 0 }
         $cw = 0
 
+        $lineModel = $model
+        $mLineMod = $rxModel.Match($line)
+        if ($mLineMod.Success) {
+            $rm = $mLineMod.Groups[1].Value.Trim()
+            if ($rm -and $rm.Length -le 80 -and -not $rm.Contains("`n") -and -not $rm.Contains("`r")) { $lineModel = $rm }
+        }
+
         $mTs = $rxAgTs.Match($line)
         if (-not $mTs.Success) { continue }
         try { $stamp = [DateTimeOffset]::Parse($mTs.Groups[1].Value, [Globalization.CultureInfo]::InvariantCulture) } catch { continue }
 
         $local = $stamp.LocalDateTime
         $day = $local.ToString('yyyy-MM-dd')
-        Add-TokRow $rows "$day|antigravity|$model|$project" $in $cw $cr $out
+        Add-TokRow $rows "$day|antigravity|$lineModel|$project" $in $cw $cr $out
         Add-TokHour $hours "$day|$($local.Hour)|antigravity" (Get-Weighted $in $cw $cr $out)
     }
     } finally { $reader.Close() }
@@ -210,7 +225,9 @@ function Read-TokCache {
     if (-not (Test-Path $tokCacheFile)) { return $files }
     try {
         $j = [System.IO.File]::ReadAllText($tokCacheFile, [System.Text.Encoding]::UTF8) | ConvertFrom-Json
+        if ($j.__cacheVersion -ne $tokCacheVer) { return $files }
         foreach ($p in $j.PSObject.Properties) {
+            if ($p.Name -eq '__cacheVersion') { continue }
             $rows = @{}; $hours = @{}
             foreach ($s in @($p.Value.rows)) {
                 $f = $s.Split('|'); if ($f.Length -ne 9) { continue }
@@ -235,7 +252,7 @@ function Read-TokCache {
 }
 
 function Save-TokCache {
-    $out = [ordered]@{}
+    $out = [ordered]@{ __cacheVersion = $tokCacheVer }
     foreach ($path in $script:tokFiles.Keys) {
         $e = $script:tokFiles[$path]
         $out[$path] = [ordered]@{

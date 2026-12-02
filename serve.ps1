@@ -114,24 +114,29 @@ function Update-CodexHistory {
 # Periodic jobs; each one decides itself whether it is due
 $script:dbNext = 0
 $script:gitNext = 0
+$script:gitSyncProc = $null
 function Invoke-Background {
     try { Update-Antigravity } catch { Write-Host ("antigravity: " + $_.Exception.Message) -ForegroundColor DarkYellow }
     try { Update-CodexHistory } catch { Write-Host ("codex: " + $_.Exception.Message) -ForegroundColor DarkYellow }
     $now = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
     if ($now -ge $script:dbNext) {
-        $script:dbNext = $now + 60000    # 로컬 스냅샷 1분 주기
+        $script:dbNext = $now + 60000    # local snapshot every 1 min
         try { Export-StaticSnapshots } catch {}
     }
     if ($now -ge $script:gitNext) {
-        $script:gitNext = $now + 1800000  # 깃허브 원격 동기화 30분 주기 (부하 최소화)
+        $script:gitNext = $now + 1800000  # GitHub remote sync every 30 min (async)
         try {
-            $status = git status --porcelain data/ 2>$null
-            if ($status) {
-                git add data/ 2>$null
-                $nowStr = (Get-Date).ToString("yyyy-MM-dd HH:mm:ss")
-                git commit -m "Auto sync: AI Token Quota & SQLite Vault snapshot ($nowStr)" 2>$null
-                git push origin main 2>$null
-                git push origin main:gh-pages 2>$null
+            $busy = $script:gitSyncProc -and (-not $script:gitSyncProc.HasExited)
+            if (-not $busy) {
+                $status = git -C $baseDir status --porcelain data/ 2>$null
+                if ($status) {
+                    $syncScript = Join-Path $baseDir "sync-github.ps1"
+                    if (Test-Path $syncScript) {
+                        $script:gitSyncProc = Start-Process -FilePath 'powershell.exe' `
+                            -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', "`"$syncScript`"", '-GitOnly') `
+                            -WorkingDirectory $baseDir -WindowStyle Hidden -PassThru
+                    }
+                }
             }
         } catch {}
     }
@@ -153,13 +158,18 @@ function Get-HistoryJson([string]$file) {
 $agInterval = 60000
 $script:agNext = 0
 $script:agConn = $null   # @{ url = ...; token = ... } cached while it keeps working
+$script:agAuthBlocked = $false
 
 function Find-AntigravityConn {
+    $script:agAuthBlocked = $false
     $procs = @(Get-CimInstance Win32_Process -Filter "Name='language_server.exe'" -ErrorAction SilentlyContinue |
         Where-Object { $_.CommandLine -match 'antigravity' })
+    if (-not $procs.Count) { return $null }
+    $anyToken = $false
     foreach ($p in $procs) {
         $m = [regex]::Match("$($p.CommandLine)", '--csrf_token[= ]([^\s"]+)')
         if (-not $m.Success) { continue }
+        $anyToken = $true
         $ports = @(Get-NetTCPConnection -OwningProcess $p.ProcessId -State Listen -ErrorAction SilentlyContinue |
             ForEach-Object { $_.LocalPort } | Sort-Object -Unique)
         foreach ($port in $ports) {
@@ -171,6 +181,7 @@ function Find-AntigravityConn {
             if (Invoke-AntigravityQuotaSummary $conn -or (Invoke-AntigravityStatus $conn)) { return $conn }
         }
     }
+    if (-not $anyToken) { $script:agAuthBlocked = $true }
     return $null
 }
 
@@ -217,9 +228,23 @@ function Update-Antigravity {
 
     $state = Read-State
     if (-not $summary -and -not $status) {
-        # Antigravity closed: keep the last values, just flag it
         if ($state.antigravity) {
-            Set-Field $state.antigravity "running" $false
+            if ($script:agAuthBlocked) {
+                Set-Field $state.antigravity "running" $true
+                Set-Field $state.antigravity "authUnavailable" $true
+            } else {
+                Set-Field $state.antigravity "running" $false
+                Set-Field $state.antigravity "authUnavailable" $false
+            }
+            [System.IO.File]::WriteAllText($dataFile, ($state | ConvertTo-Json -Depth 6), $utf8NoBom)
+        } elseif ($script:agAuthBlocked) {
+            Set-Field $state "antigravity" ([pscustomobject]@{
+                running         = $true
+                authUnavailable = $true
+                groups          = @()
+                models          = @()
+                availableModels = @()
+            })
             [System.IO.File]::WriteAllText($dataFile, ($state | ConvertTo-Json -Depth 6), $utf8NoBom)
         }
         return
@@ -303,6 +328,7 @@ function Update-Antigravity {
 
     Set-Field $state "antigravity" ([pscustomobject]@{
         running         = $true
+        authUnavailable = $false
         plan            = $plan
         groups          = $parsedGroups
         models          = $models

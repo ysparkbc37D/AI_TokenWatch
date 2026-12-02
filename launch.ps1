@@ -98,7 +98,7 @@ try {
     # 2) 서버 시작 (창 없이)
     $psArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', "`"$serve`"", '-Port', "$Port")
     if ($DataDir) { $psArgs += @('-DataDir', "`"$DataDir`"") }
-    $server = Start-Process -FilePath 'powershell.exe' -ArgumentList $psArgs -WindowStyle Hidden -PassThru
+    $server = Start-Process -FilePath 'powershell.exe' -ArgumentList $psArgs -WorkingDirectory $dir -WindowStyle Hidden -PassThru
     Write-Host "서버 시작: PID $($server.Id)"
 
     $ready = $false

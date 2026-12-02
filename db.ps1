@@ -187,6 +187,11 @@ function Export-StaticSnapshots {
             $lines = @([System.IO.File]::ReadAllLines($agHistFile) | Where-Object { $_ -match '^\{.*\}$' })
             [System.IO.File]::WriteAllText((Join-Path $vaultDir "history-ag.json"), ("[" + ($lines -join ",") + "]"), $utf8NoBom)
         }
+        $cxHistFile = Join-Path $DataDir "quota_cx_history.jsonl"
+        if (Test-Path $cxHistFile) {
+            $lines = @([System.IO.File]::ReadAllLines($cxHistFile) | Where-Object { $_ -match '^\{.*\}$' })
+            [System.IO.File]::WriteAllText((Join-Path $vaultDir "history-cx.json"), ("[" + ($lines -join ",") + "]"), $utf8NoBom)
+        }
         $tokRep = Get-TokenReportJson
         if ($tokRep) {
             [System.IO.File]::WriteAllText((Join-Path $vaultDir "tokens.json"), $tokRep, $utf8NoBom)

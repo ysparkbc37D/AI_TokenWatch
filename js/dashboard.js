@@ -11,7 +11,7 @@
   const V = window.TDViz, A = window.TDA;
   const API = location.protocol === 'file:' ? 'http://localhost:8089' : '';
   const MIN = 60e3, HOUR = 60 * MIN, DAY = 24 * HOUR;
-  const STALE = 3 * MIN, GAP = 25 * MIN;
+  const STALE = 3 * MIN, QUOTA_STALE = 6 * HOUR, GAP = 25 * MIN;
   const COLOR = { claude: '#f59e0b', claudeW: '#fb923c', gpt: '#34d399', gpt2: '#2dd4bf', gemini: '#38bdf8', ag: ['#38bdf8', '#818cf8', '#a78bfa', '#f472b6', '#34d399', '#fbbf24'] };
   const SHADES = {
     Claude: ['#f59e0b', '#fbbf24', '#fb923c', '#fde68a'],
@@ -66,10 +66,17 @@
     const now = Date.now();
     const c = (S.quota && S.quota.claude) || {};
     const fiveReset = num(c.fiveHourResetTime), weekReset = num(c.weeklyResetTime);
-    const claude = c.lastUpdated ? {
-      five: fiveReset && fiveReset <= now ? 0 : num(c.fiveHourPct),
-      week: weekReset && weekReset <= now ? 0 : num(c.weeklyPct),
-      fiveReset, weekReset, at: new Date(c.lastUpdated).getTime()
+    const claudeAt = c.lastUpdated ? new Date(c.lastUpdated).getTime() : null;
+    const claudeStale = !!(claudeAt && (now - claudeAt > QUOTA_STALE));
+    const fiveExpired = !!(fiveReset && fiveReset <= now);
+    const weekExpired = !!(weekReset && weekReset <= now);
+    const claude = claudeAt ? {
+      five: !claudeStale && fiveExpired ? 0 : num(c.fiveHourPct),
+      week: !claudeStale && weekExpired ? 0 : num(c.weeklyPct),
+      fiveReset, weekReset, at: claudeAt,
+      stale: claudeStale && (fiveExpired || weekExpired),
+      fiveStale: claudeStale && fiveExpired,
+      weekStale: claudeStale && weekExpired
     } : null;
     const cl = S.report && S.report.codexLimits;
     const gptWins = [];
@@ -77,16 +84,21 @@
       const w = cl[k];
       if (!w) continue;
       const expired = w.resetsAt && w.resetsAt <= now;
-      gptWins.push({ key: k, used: expired ? 0 : num(w.used), windowMin: num(w.windowMin), resetsAt: num(w.resetsAt), at: cl.at });
+      const gptStale = !!(cl.at && (now - cl.at > QUOTA_STALE) && expired);
+      gptWins.push({ key: k, used: !gptStale && expired ? 0 : num(w.used), windowMin: num(w.windowMin), resetsAt: num(w.resetsAt), at: cl.at, stale: gptStale });
     }
     const agRaw = S.quota && S.quota.antigravity;
+    const agAt = agRaw && agRaw.lastUpdated ? new Date(agRaw.lastUpdated).getTime() : null;
+    const agOld = !!(agAt && (now - agAt > QUOTA_STALE));
     const agGroups = [];
     if (agRaw && Array.isArray(agRaw.groups)) {
       agRaw.groups.forEach((g) => {
         const buckets = (g.buckets || []).map((b) => {
           const reset = num(b.resetTime);
           const disabled = !!b.disabled;
-          const left = disabled ? null : (reset && reset <= now ? 100 : num(b.left));
+          const expired = !!(reset && reset <= now);
+          const bStale = !!(agOld && expired);
+          const left = disabled ? null : (!agOld && expired ? 100 : num(b.left));
           return {
             bucketId: b.bucketId,
             window: b.window,
@@ -94,6 +106,7 @@
             left,
             used: left != null ? Math.max(0, 100 - left) : null,
             disabled,
+            stale: bStale,
             resetTime: reset,
             windowMs: b.window === '5h' ? 5 * HOUR : 7 * DAY
           };
@@ -103,7 +116,8 @@
     }
     const ag = agRaw && Array.isArray(agRaw.models) ? agRaw.models.map((m) => {
       const reset = num(m.resetTime);
-      return { names: Array.isArray(m.names) ? m.names : [m.names], left: reset && reset <= now ? 100 : num(m.left), resetTime: reset, group: m.group, window: m.window };
+      const expired = !!(reset && reset <= now);
+      return { names: Array.isArray(m.names) ? m.names : [m.names], left: !agOld && expired ? 100 : num(m.left), stale: !!(agOld && expired), resetTime: reset, group: m.group, window: m.window };
     }) : [];
     return {
       claude,
@@ -113,7 +127,9 @@
       agGroups,
       agAvailableModels: (agRaw && Array.isArray(agRaw.availableModels)) ? agRaw.availableModels : [],
       agRunning: !!(agRaw && agRaw.running),
-      agAt: agRaw && agRaw.lastUpdated ? new Date(agRaw.lastUpdated).getTime() : null
+      agAuthBlocked: !!(agRaw && agRaw.authUnavailable),
+      agStale: agOld,
+      agAt
     };
   }
 
@@ -195,22 +211,27 @@
       const b5h = gGem && (gGem.buckets || []).find((b) => b.window === '5h');
       const bWeek = gGem && (gGem.buckets || []).find((b) => b.window === 'weekly');
       const bArgon = gArgon && (gArgon.buckets || [])[0];
+      const agNote = (b, fallback) => {
+        if (b.stale) return [span(L.agAt ? `${ago(now - L.agAt)} 스냅샷` : '만료된 스냅샷'), ' · 만료됨'];
+        if (b.resetTime && b.resetTime > now) return [span(fmtDur(b.resetTime - now)), ` 후 초기화 · ${fallback}`];
+        return fallback;
+      };
 
       if (b5h && b5h.left != null) {
-        kpi('kpi1', [`${Math.round(b5h.left)}`, '% 남음'], lvClass(100 - b5h.left),
-          b5h.resetTime && b5h.resetTime > now ? [span(fmtDur(b5h.resetTime - now)), ' 후 초기화 · 5시간 세션'] : '5시간 세션 정상',
+        kpi('kpi1', b5h.stale ? '만료' : [`${Math.round(b5h.left)}`, '% 남음'], b5h.stale ? 'lv-warn' : lvClass(100 - b5h.left),
+          agNote(b5h, '5시간 세션'),
           sampleAt(S.histAg, (p) => (p.m && p.m['Gemini Models (5h)'] != null ? 100 - p.m['Gemini Models (5h)'] : null), t6), COLOR.gemini);
-      } else kpi('kpi1', '–', '', 'Antigravity 연동 대기 중', [], COLOR.gemini);
+      } else kpi('kpi1', '–', '', L.agAuthBlocked ? '쿼터 API 미지원 (로그 집계 중)' : 'Antigravity 연동 대기 중', [], COLOR.gemini);
 
       if (bWeek && bWeek.left != null) {
-        kpi('kpi2', [`${Math.round(bWeek.left)}`, '% 남음'], lvClass(100 - bWeek.left),
-          bWeek.resetTime ? [span(when(bWeek.resetTime)), ' 초기화 · 주간 공유'] : '주간 쿼터 정상',
+        kpi('kpi2', bWeek.stale ? '만료' : [`${Math.round(bWeek.left)}`, '% 남음'], bWeek.stale ? 'lv-warn' : lvClass(100 - bWeek.left),
+          bWeek.stale ? [span(L.agAt ? `${ago(now - L.agAt)} 스냅샷` : '만료된 스냅샷'), ' · 만료됨'] : (bWeek.resetTime && bWeek.resetTime > now ? [span(when(bWeek.resetTime)), ' 초기화 · 주간 공유'] : '주간 쿼터 정상'),
           sampleAt(S.histAg, (p) => (p.m && p.m['Gemini Models (weekly)'] != null ? 100 - p.m['Gemini Models (weekly)'] : null), t24), '#60a5fa');
       } else kpi('kpi2', '–', '', '주간 한도 대기 중', [], '#60a5fa');
 
       if (bArgon && bArgon.left != null) {
-        kpi('kpi3', [`${Math.round(bArgon.left)}`, '% 남음'], lvClass(100 - bArgon.left),
-          bArgon.resetTime ? [span(when(bArgon.resetTime)), ' 초기화 · Argon 전용'] : 'Argon 모델 한도',
+        kpi('kpi3', bArgon.stale ? '만료' : [`${Math.round(bArgon.left)}`, '% 남음'], bArgon.stale ? 'lv-warn' : lvClass(100 - bArgon.left),
+          bArgon.stale ? [span(L.agAt ? `${ago(now - L.agAt)} 스냅샷` : '만료된 스냅샷'), ' · 만료됨'] : (bArgon.resetTime && bArgon.resetTime > now ? [span(when(bArgon.resetTime)), ' 초기화 · Argon 전용'] : 'Argon 모델 한도'),
           sampleAt(S.histAg, (p) => (p.m && p.m['Gemini 4 Argon (weekly)'] != null ? 100 - p.m['Gemini 4 Argon (weekly)'] : null), t24), '#38bdf8');
       } else kpi('kpi3', '–', '', 'Argon 한도 없음', [], '#38bdf8');
 
@@ -225,22 +246,22 @@
     } else if (PAGE === 'claude') {
       const c = L.claude;
       if (c && c.five != null) {
-        kpi('kpi1', [`${Math.round(c.five)}`, '%'], lvClass(c.five),
-          c.fiveReset && c.fiveReset > now ? [span(fmtDur(c.fiveReset - now)), ' 후 초기화 · 5시간 윈도우'] : '초기화 대기 중',
+        kpi('kpi1', c.fiveStale ? '만료' : [`${Math.round(c.five)}`, '%'], c.fiveStale ? 'lv-warn' : lvClass(c.five),
+          c.fiveStale ? [span(`${ago(now - c.at)} 스냅샷`), ' · 만료됨 (확장 재동기화)'] : (c.fiveReset && c.fiveReset > now ? [span(fmtDur(c.fiveReset - now)), ' 후 초기화 · 5시간 윈도우'] : '초기화 대기 중'),
           sampleAt(S.hist, (p) => num(p.f), t6), COLOR.claude);
       } else kpi('kpi1', '–', '', 'Chrome 확장 프로그램 대기 중', [], COLOR.claude);
 
       if (c && c.week != null) {
-        kpi('kpi2', [`${Math.round(c.week)}`, '%'], lvClass(c.week),
-          c.weekReset ? [span(when(c.weekReset)), ' 초기화 · 모든 모델'] : '주간 한도 정상',
+        kpi('kpi2', c.weekStale ? '만료' : [`${Math.round(c.week)}`, '%'], c.weekStale ? 'lv-warn' : lvClass(c.week),
+          c.weekStale ? [span(`${ago(now - c.at)} 스냅샷`), ' · 만료됨'] : (c.weekReset && c.weekReset > now ? [span(when(c.weekReset)), ' 초기화 · 모든 모델'] : '주간 한도 정상'),
           sampleAt(S.hist, (p) => num(p.w), t24), COLOR.claudeW);
       } else kpi('kpi2', '–', '', '주간 한도 기록 없음', [], COLOR.claudeW);
 
       const agClaude = (L.agGroups || []).find((g) => /claude/i.test(g.name));
       const bAgC = agClaude && (agClaude.buckets || []).find((b) => b.window === 'weekly');
       if (bAgC && bAgC.left != null) {
-        kpi('kpi3', [`${Math.round(bAgC.left)}`, '% 남음'], lvClass(100 - bAgC.left),
-          [span('Antigravity 내 Claude'), bAgC.resetTime ? ` · ${when(bAgC.resetTime)}` : ''],
+        kpi('kpi3', bAgC.stale ? '만료' : [`${Math.round(bAgC.left)}`, '% 남음'], bAgC.stale ? 'lv-warn' : lvClass(100 - bAgC.left),
+          bAgC.stale ? [span(L.agAt ? `${ago(now - L.agAt)} 스냅샷` : '만료됨'), ' · Antigravity Claude'] : [span('Antigravity 내 Claude'), bAgC.resetTime && bAgC.resetTime > now ? ` · ${when(bAgC.resetTime)}` : ''],
           sampleAt(S.histAg, (p) => (p.m && p.m['Claude and GPT models (weekly)'] != null ? 100 - p.m['Claude and GPT models (weekly)'] : null), t24), '#a78bfa');
       } else kpi('kpi3', '–', '', 'Antigravity Claude 기록 없음', [], '#a78bfa');
 
@@ -255,23 +276,23 @@
     } else if (PAGE === 'chatgpt') {
       const g = L.gpt;
       if (g && g.used != null) {
-        kpi('kpi1', [`${Math.round(g.used)}`, '%'], lvClass(g.used),
-          g.resetsAt ? [span(when(g.resetsAt)), ' 초기화 · 30일 사용 한도'] : 'Codex 한도 정상',
+        kpi('kpi1', g.stale ? '만료' : [`${Math.round(g.used)}`, '%'], g.stale ? 'lv-warn' : lvClass(g.used),
+          g.stale ? [span(`${ago(now - g.at)} 기록`), ' · 만료됨'] : (g.resetsAt && g.resetsAt > now ? [span(when(g.resetsAt)), ' 초기화 · 30일 사용 한도'] : 'Codex 한도 정상'),
           sampleAt(S.histCx, (p) => num(p.p), t24), COLOR.gpt);
       } else kpi('kpi1', '–', '', 'Codex 한도 기록 없음', [], COLOR.gpt);
 
       const w5 = (L.gptWins || []).find((w) => w.windowMin <= 360);
       if (w5 && w5.used != null) {
-        kpi('kpi2', [`${Math.round(w5.used)}`, '%'], lvClass(w5.used),
-          w5.resetsAt ? [span(fmtDur(w5.resetsAt - now)), ' 후 초기화 · 단기 세션'] : '단기 세션 윈도우',
+        kpi('kpi2', w5.stale ? '만료' : [`${Math.round(w5.used)}`, '%'], w5.stale ? 'lv-warn' : lvClass(w5.used),
+          w5.stale ? [span(`${ago(now - w5.at)} 기록`), ' · 만료됨'] : (w5.resetsAt && w5.resetsAt > now ? [span(fmtDur(w5.resetsAt - now)), ' 후 초기화 · 단기 세션'] : '단기 세션 윈도우'),
           sampleAt(S.histCx, (p) => num(p.s), t6), COLOR.gpt2);
       } else kpi('kpi2', '–', '', '단기 세션 기록 없음', [], COLOR.gpt2);
 
       const agGpt = (L.agGroups || []).find((g) => /gpt/i.test(g.name));
       const bAgG = agGpt && (agGpt.buckets || []).find((b) => b.window === 'weekly');
       if (bAgG && bAgG.left != null) {
-        kpi('kpi3', [`${Math.round(bAgG.left)}`, '% 남음'], lvClass(100 - bAgG.left),
-          [span('Antigravity GPT-OSS'), bAgG.resetTime ? ` · ${when(bAgG.resetTime)}` : ''],
+        kpi('kpi3', bAgG.stale ? '만료' : [`${Math.round(bAgG.left)}`, '% 남음'], bAgG.stale ? 'lv-warn' : lvClass(100 - bAgG.left),
+          bAgG.stale ? [span(L.agAt ? `${ago(now - L.agAt)} 스냅샷` : '만료됨'), ' · Antigravity GPT'] : [span('Antigravity GPT-OSS'), bAgG.resetTime && bAgG.resetTime > now ? ` · ${when(bAgG.resetTime)}` : ''],
           sampleAt(S.histAg, (p) => (p.m && p.m['Claude and GPT models (weekly)'] != null ? 100 - p.m['Claude and GPT models (weekly)'] : null), t24), '#10b981');
       } else kpi('kpi3', '–', '', 'Antigravity GPT 쿼터 정상', [], '#10b981');
 
@@ -285,19 +306,33 @@
 
     } else {
       // index.html: 전체 모듈 통합 대시보드 (5시간 및 주간 사용량 위주)
-      if (L.claude && L.claude.five != null) {
+      const sumC = S.report ? A.summarize(S.report, 7, 'Claude') : null;
+      if (L.claude && L.claude.five != null && !L.claude.stale) {
         const c = L.claude;
         kpi('kpiClaude', [`${Math.round(c.five)}`, '%'], lvClass(c.five),
           [`주간 `, span(c.week == null ? '–' : `${Math.round(c.week)}%`), c.fiveReset && c.fiveReset > now ? ` · ${fmtDur(c.fiveReset - now)} 후 초기화` : ''],
           sampleAt(S.hist, (p) => num(p.f), t6), COLOR.claude);
-      } else kpi('kpiClaude', '–', '', '확장 프로그램 신호 대기 중', [], COLOR.claude);
+      } else if (L.claude && L.claude.stale && sumC && sumC.cur.w > 0) {
+        kpi('kpiClaude', V.fmtNum(sumC.cur.w), '',
+          [span('로컬 7일 토큰'), ` · 웹 확장 미수신 (${ago(now - L.claude.at)})`],
+          sumC.days.map((d) => sumC.daily[d].Claude || 0), COLOR.claude, 'bars');
+      } else {
+        kpi('kpiClaude', '–', '', L.claude && L.claude.stale ? '확장 프로그램 재연동 필요' : '확장 프로그램 신호 대기 중', [], COLOR.claude);
+      }
 
-      if (L.gpt && L.gpt.used != null) {
+      const sumP = S.report ? A.summarize(S.report, 7, 'ChatGPT') : null;
+      if (L.gpt && L.gpt.used != null && !L.gpt.stale) {
         const g = L.gpt;
         kpi('kpiGpt', [`${Math.round(g.used)}`, '%'], lvClass(g.used),
-          [`${windowName(g.windowMin)} 한도 · `, g.resetsAt ? `${fmtDur(g.resetsAt - now)} 후 초기화` : ''],
+          [`${windowName(g.windowMin)} 한도 · `, g.resetsAt && g.resetsAt > now ? `${fmtDur(g.resetsAt - now)} 후 초기화` : 'Codex 연동'],
           sampleAt(S.histCx, (p) => num(p.p), t24), COLOR.gpt);
-      } else kpi('kpiGpt', '–', '', S.report ? 'Codex 한도 기록 없음' : '집계 중…', [], COLOR.gpt);
+      } else if (sumP && sumP.cur.w > 0) {
+        kpi('kpiGpt', V.fmtNum(sumP.cur.w), '',
+          [span('Codex 7일 토큰'), L.gpt ? ` · 한도 기록 만료 (${ago(now - L.gpt.at)})` : ''],
+          sumP.days.map((d) => sumP.daily[d].ChatGPT || 0), COLOR.gpt, 'bars');
+      } else {
+        kpi('kpiGpt', '–', '', S.report ? 'Codex 한도 기록 없음' : '집계 중…', [], COLOR.gpt);
+      }
 
       let ag5h = null, agWeek = null;
       if (L.agGroups && L.agGroups.length) {
@@ -307,11 +342,18 @@
           agWeek = (gem.buckets || []).find((b) => b.window === 'weekly');
         }
       }
-      if (ag5h && ag5h.left != null) {
-        const sub = [span(`주간 ${agWeek && agWeek.left != null ? Math.round(agWeek.left) : '–'}% 남음`), ag5h.resetTime ? ` · ${fmtDur(ag5h.resetTime - now)} 후 초기화` : ''];
+      const sumG = S.report ? A.summarize(S.report, 7, 'Gemini') : null;
+      if (ag5h && ag5h.left != null && !ag5h.stale && !L.agAuthBlocked) {
+        const sub = [span(`주간 ${agWeek && agWeek.left != null ? Math.round(agWeek.left) : '–'}% 남음`), ag5h.resetTime && ag5h.resetTime > now ? ` · ${fmtDur(ag5h.resetTime - now)} 후 초기화` : ''];
         kpi('kpiAg', [`${Math.round(ag5h.left)}`, '% 남음 (5h)'], lvClass(100 - ag5h.left), sub,
           sampleAt(S.histAg, (p) => (p.m && p.m['Gemini Models (5h)'] != null ? 100 - p.m['Gemini Models (5h)'] : null), t6), '#38bdf8');
-      } else kpi('kpiAg', '–', '', 'Antigravity 를 켜면 자동으로 읽습니다', [], '#38bdf8');
+      } else if (sumG && sumG.cur.w > 0) {
+        kpi('kpiAg', V.fmtNum(sumG.cur.w), '',
+          [span('Antigravity 7일 토큰'), L.agAuthBlocked ? ' · 쿼터 API 미지원' : ' · 스냅샷 만료'],
+          sumG.days.map((d) => sumG.daily[d].Gemini || 0), '#38bdf8', 'bars');
+      } else {
+        kpi('kpiAg', '–', '', L.agAuthBlocked ? '쿼터 API 미지원 · 로그 집계 중' : 'Antigravity 를 켜면 자동으로 읽습니다', [], '#38bdf8');
+      }
 
       if (sum) {
         const s7 = A.summarize(S.report, 7);
@@ -329,11 +371,11 @@
     const m = /Models within this group:\s*(.+)$/i.exec(desc);
     return m ? m[1].split(',').map((s) => s.trim()).filter(Boolean).join(' · ') : '';
   }
-  function limitRow(color, who, what, used, resetAt, windowMs, note, disabled) {
+  function limitRow(color, who, what, used, resetAt, windowMs, note, disabled, stale, updatedAt) {
     const now = Date.now();
     const li = document.createElement('li');
     li.innerHTML = '<div class="lim-top"><span class="who"></span><span class="what"></span><span class="pct"></span></div><div class="lim-bar"><i></i></div><div class="lim-meta"><span class="reset"></span><span class="pace"></span></div>';
-    li.style.setProperty('--c', disabled ? '#475569' : color);
+    li.style.setProperty('--c', disabled || stale ? '#475569' : color);
     $('.who', li).textContent = who;
     $('.what', li).textContent = what;
     $('.what', li).title = what;
@@ -345,6 +387,16 @@
       $('.reset', li).textContent = resetAt && resetAt > now ? `${fmtDur(resetAt - now)} 후 5h 창 갱신` : (note || '');
       const pace = $('.pace', li);
       pace.textContent = '주간 한도 소진으로 미적용';
+      pace.className = 'pace lv-warn';
+      return li;
+    }
+    if (stale) {
+      pct.textContent = '만료됨';
+      pct.classList.add('lv-warn');
+      $('i', li).style.width = '0%';
+      $('.reset', li).textContent = updatedAt ? `마지막 수신 ${ago(now - updatedAt)}` : (note || '만료된 스냅샷');
+      const pace = $('.pace', li);
+      pace.textContent = '재동기화 필요';
       pace.className = 'pace lv-warn';
       return li;
     }
@@ -399,23 +451,23 @@
           const who = b.window === '5h' ? '5시간' : '주간';
           const what = grpModels ? `${grpModels} (${b.window === '5h' ? '5시간' : '주간'})` : `${g.name} · ${b.window === '5h' ? '5시간 세션 한도' : '주간 공유 한도'}`;
           const color = /argon/i.test(g.name) ? '#38bdf8' : b.window === '5h' ? '#34d399' : '#60a5fa';
-          gemItems.push(limitRow(color, who, what, b.used, b.resetTime, b.windowMs, null, b.disabled));
+          gemItems.push(limitRow(color, who, what, b.used, b.resetTime, b.windowMs, null, b.disabled, b.stale, L.agAt));
         });
       });
     } else if (L.ag.length) {
       const gemModels = L.ag.filter((m) => !/claude|gpt/i.test(m.names.join(' ')));
       if (gemModels.length) {
-        gemModels.forEach((m, i) => gemItems.push(limitRow(COLOR.ag[i % COLOR.ag.length], m.names[0], m.names.slice(1).join(' · ') || '모델 한도', m.left == null ? null : 100 - m.left, m.resetTime, null)));
+        gemModels.forEach((m, i) => gemItems.push(limitRow(COLOR.ag[i % COLOR.ag.length], m.names[0], m.names.slice(1).join(' · ') || '모델 한도', m.left == null ? null : 100 - m.left, m.resetTime, null, null, false, m.stale, L.agAt)));
       } else {
         gemItems.push(limitRow(COLOR.gemini, '대기', 'Antigravity 에서 Gemini 모델 사용 대기 중', null, null, null));
       }
     } else {
       gemItems.push(limitRow(COLOR.gemini, '연결 대기', 'Antigravity 를 켜면 자동으로 읽습니다', null, null, null));
     }
-    const gemBadgeText = L.agRunning ? 'Antigravity 연동' : (L.agGroups.length || L.ag.length) ? '꺼짐 (마지막 값)' : '대기 중';
-    const gemBadgeKind = L.agRunning ? 'live' : (L.agGroups.length || L.ag.length) ? 'stale' : 'off';
+    const gemBadgeText = L.agAuthBlocked ? '로그 연동 (쿼터 미제공)' : L.agRunning ? 'Antigravity 연동' : (L.agGroups.length || L.ag.length) ? '꺼짐 (마지막 값)' : '대기 중';
+    const gemBadgeKind = L.agAuthBlocked ? 'stale' : L.agRunning ? 'live' : (L.agGroups.length || L.ag.length) ? 'stale' : 'off';
     const modGemini = makeModule('gemini', 'Google Gemini', COLOR.gemini, gemBadgeText, gemBadgeKind, gemItems);
-    if (L.agAvailableModels && L.agAvailableModels.length) {
+    if (L.agAvailableModels && L.agAvailableModels.length && !L.agStale) {
       const strip = document.createElement('div');
       strip.className = 'ag-models-strip';
       strip.title = 'Antigravity에서 감지된 활성 모델 목록';
@@ -439,8 +491,8 @@
     // 2. Anthropic Claude Module
     const claudeItems = [];
     if (L.claude) {
-      claudeItems.push(limitRow(COLOR.claude, '5시간', 'Claude 웹 세션 한도', L.claude.five, L.claude.fiveReset, 5 * HOUR));
-      claudeItems.push(limitRow(COLOR.claudeW, '주간', 'Claude 웹 모든 모델 한도', L.claude.week, L.claude.weekReset, 7 * DAY));
+      claudeItems.push(limitRow(COLOR.claude, '5시간', 'Claude 웹 세션 한도', L.claude.five, L.claude.fiveReset, 5 * HOUR, null, false, L.claude.fiveStale, L.claude.at));
+      claudeItems.push(limitRow(COLOR.claudeW, '주간', 'Claude 웹 모든 모델 한도', L.claude.week, L.claude.weekReset, 7 * DAY, null, false, L.claude.weekStale, L.claude.at));
     } else {
       claudeItems.push(limitRow(COLOR.claude, 'Chrome 확장', '확장 프로그램 설치 시 실시간 한도 표시', null, null, null));
     }
@@ -450,10 +502,10 @@
       g.buckets.forEach((b) => {
         const who = b.window === '5h' ? '5시간' : '주간';
         const what = grpModels ? `Antigravity · ${grpModels}` : `Antigravity · ${g.name}`;
-        claudeItems.push(limitRow('#a78bfa', who, what, b.used, b.resetTime, b.windowMs, null, b.disabled));
+        claudeItems.push(limitRow('#a78bfa', who, what, b.used, b.resetTime, b.windowMs, null, b.disabled, b.stale, L.agAt));
       });
     });
-    const claudeBadgeText = !L.claude ? '확장 신호 대기' : (now - L.claude.at > STALE ? '지연됨' : '실시간 연동');
+    const claudeBadgeText = !L.claude ? '확장 신호 대기' : (L.claude.stale ? '만료 (재동기화)' : now - L.claude.at > STALE ? '지연됨' : '실시간 연동');
     const claudeBadgeKind = !L.claude ? 'off' : (now - L.claude.at > STALE ? 'stale' : 'live');
     const modClaude = makeModule('claude', 'Anthropic Claude', COLOR.claude, claudeBadgeText, claudeBadgeKind, claudeItems);
 
@@ -461,7 +513,7 @@
     const gptItems = [];
     if (L.gptWins.length) {
       L.gptWins.forEach((g, i) => {
-        gptItems.push(limitRow(i ? COLOR.gpt2 : COLOR.gpt, windowName(g.windowMin), 'Codex 사용 한도', g.used, g.resetsAt, g.windowMin * MIN, g.at ? `기록 ${ago(now - g.at)}` : ''));
+        gptItems.push(limitRow(i ? COLOR.gpt2 : COLOR.gpt, windowName(g.windowMin), 'Codex 사용 한도', g.used, g.resetsAt, g.windowMin * MIN, g.at ? `기록 ${ago(now - g.at)}` : '', false, g.stale, g.at));
       });
     } else {
       gptItems.push(limitRow(COLOR.gpt, 'Codex 기록', 'Codex 를 사용하면 한도가 자동으로 채워집니다', null, null, null));
@@ -472,11 +524,11 @@
       g.buckets.forEach((b) => {
         const who = b.window === '5h' ? '5시간' : '주간';
         const what = grpModels ? `Antigravity · ${grpModels}` : `Antigravity · ${g.name}`;
-        gptItems.push(limitRow(COLOR.gpt2, who, what, b.used, b.resetTime, b.windowMs, null, b.disabled));
+        gptItems.push(limitRow(COLOR.gpt2, who, what, b.used, b.resetTime, b.windowMs, null, b.disabled, b.stale, L.agAt));
       });
     });
-    const gptBadgeText = L.gpt ? 'Codex 연동' : '기록 없음';
-    const gptBadgeKind = L.gpt ? 'live' : 'off';
+    const gptBadgeText = L.gpt ? (L.gpt.stale ? '스냅샷 만료' : 'Codex 연동') : '기록 없음';
+    const gptBadgeKind = !L.gpt ? 'off' : (L.gpt.stale ? 'stale' : 'live');
     const modGpt = makeModule('gpt', 'OpenAI ChatGPT', COLOR.gpt, gptBadgeText, gptBadgeKind, gptItems);
 
     if (PAGE === 'gemini') {
@@ -668,8 +720,8 @@
       srvEl.textContent = S.lastSyncAt ? `${modeLabel} · ${clock(S.lastSyncAt)} 갱신` : modeLabel;
     }
     chip('chipClaude', !L.claude ? 'wait' : now - L.claude.at > STALE ? 'stale' : 'live', L.claude ? `마지막 수신 ${ago(now - L.claude.at)}` : '확장 프로그램 신호 없음');
-    chip('chipGpt', L.gpt ? 'live' : 'wait', L.gpt ? `Codex 기록 ${ago(now - L.gpt.at)}` : 'Codex 기록 없음');
-    chip('chipAg', L.agRunning ? 'live' : L.ag.length ? 'stale' : 'wait', L.agAt ? `마지막 ${ago(now - L.agAt)}` : 'Antigravity 꺼짐');
+    chip('chipGpt', !L.gpt ? 'wait' : L.gpt.stale ? 'stale' : 'live', L.gpt ? `Codex 기록 ${ago(now - L.gpt.at)}` : 'Codex 기록 없음');
+    chip('chipAg', L.agAuthBlocked ? 'stale' : L.agRunning ? 'live' : L.ag.length ? 'stale' : 'wait', L.agAuthBlocked ? 'Antigravity 로그 연동 중 · 최신 빌드는 쿼터 API 미지원' : L.agAt ? `마지막 ${ago(now - L.agAt)}` : 'Antigravity 꺼짐');
     if ($('#guideSetup')) $('#guideSetup').hidden = !!L.claude || S.serverOk === false;
 
     const targetProv = PAGE === 'gemini' ? 'Gemini' : PAGE === 'claude' ? 'Claude' : PAGE === 'chatgpt' ? 'ChatGPT' : null;

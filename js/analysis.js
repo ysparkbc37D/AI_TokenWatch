@@ -12,10 +12,15 @@
   const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
   function prettyModel(m) {
-    let x = /^claude-([a-z]+)-(\d+)(?:-(\d+))?/.exec(m);
+    let x = /^claude-([a-z]+)-(\d+)(?:-(\d+))?(?:-(?:low|medium|high|xhigh))?$/i.exec(m);
     if (x) return `${cap(x[1])} ${x[2]}${x[3] ? '.' + x[3] : ''}`;
     x = /^gpt-([\d.]+)(?:-(.+))?$/.exec(m);
     if (x) return `GPT-${x[1]}${x[2] ? ' ' + cap(x[2]) : ''}`;
+    x = /^gemini-([\d.]+)-([a-z0-9]+)(?:-tiered)?(?:-(?:low|medium|high|xhigh))?$/i.exec(m);
+    if (x) return `Gemini ${x[1]} ${cap(x[2])}`;
+    if (/^gemini-flash-worker/i.test(m)) return 'Gemini Flash Worker';
+    x = /^gemini-pro-orchestrator-([a-z0-9]+)/i.exec(m);
+    if (x) return `Orchestrator (${cap(x[1])})`;
     x = /^(Gemini\s+[\d.]+\s+[A-Za-z0-9]+)(?:\s*\([^)]*\))?/i.exec(m);
     if (x) return x[1];
     if (/^codex-auto-review$/i.test(m)) return 'Codex Auto Review';
@@ -315,8 +320,8 @@
     const savedCostKrw = Math.round(savedCostUsd * 1400);
 
     // 2. 모델 적정 분배율 (30점 만점)
-    // 고비용 플래그십 모델(Opus, Pro, Argon, Hydrogen, Neon, Fable, Astra 등) 편중도 점검
-    const heavyW = (sum.byModel || []).filter((m) => /opus|pro|argon|hydrogen|neon|fable|astra|6\.1|reserve|orchestrator/i.test(m.model)).reduce((a, m) => a + m.w, 0);
+    // 고비용 플래그십 모델(Opus, Pro, Argon, Hydrogen, Neon, Fable, Astra 등) 편중도 점검 (flash-worker 등은 경량 모델)
+    const heavyW = (sum.byModel || []).filter((m) => !/flash-worker/i.test(m.model) && /opus|pro|argon|hydrogen|neon|fable|astra|6\.1|reserve|orchestrator/i.test(m.model)).reduce((a, m) => a + m.w, 0);
     const heavyRatio = c.w > 0 ? (heavyW / c.w) * 100 : 0;
     let modelScore = 30;
     if (heavyRatio > 95) modelScore = 14;

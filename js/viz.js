@@ -64,7 +64,7 @@
   function lineChart(box, times, series, opts = {}) {
     box.querySelector('svg')?.remove();
     const W = box.clientWidth, H = box.clientHeight;
-    if (!W || !H) return;
+    if (!W || !H || !times || !times.length) return;
     const pad = { l: opts.padL || 36, r: 10, t: 10, b: 24 };
     const iw = W - pad.l - pad.r, ih = H - pad.t - pad.b;
     const yMax = opts.yMax || 100;

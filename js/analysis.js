@@ -75,8 +75,9 @@
       if (!inCur.has(r.d)) continue;
       add(cur, r);
       add(byProvider[p] = byProvider[p] || zero(), r);
-      const mk = `${p}|${r.model}`;
-      const m = byModel[mk] = byModel[mk] || Object.assign(zero(), { provider: p, model: r.model, name: prettyModel(r.model) });
+      const pretty = prettyModel(r.model);
+      const mk = `${p}|${pretty}`;
+      const m = byModel[mk] = byModel[mk] || Object.assign(zero(), { provider: p, model: r.model, name: pretty });
       add(m, r);
       add(byProject[r.project] = byProject[r.project] || zero(), r);
       daily[r.d][p] = (daily[r.d][p] || 0) + weighted(r);

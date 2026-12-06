@@ -2,17 +2,17 @@
  * AI 토큰 관제 PWA Service Worker (sw.js)
  * Network-First + no-cache 강제 검증: 온라인 시 항상 최신 코드/데이터 반영, 오프라인 시 캐시 폴백
  */
-const CACHE_NAME = 'llm-token-vault-v6';
+const CACHE_NAME = 'llm-token-vault-v7';
 const PRECACHE_ASSETS = [
   './',
   './index.html',
   './gemini.html',
   './claude.html',
   './chatgpt.html',
-  './dashboard.css?v=20261203',
-  './js/viz.js?v=20261203',
-  './js/analysis.js?v=20261203',
-  './js/dashboard.js?v=20261203',
+  './dashboard.css?v=20261206',
+  './js/viz.js?v=20261206',
+  './js/analysis.js?v=20261206',
+  './js/dashboard.js?v=20261206',
   './manifest.webmanifest',
   './icons/icon.svg',
   './icons/icon-192.png',

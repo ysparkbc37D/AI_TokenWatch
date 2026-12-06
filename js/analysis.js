@@ -6,6 +6,23 @@
   'use strict';
   const DAY = 864e5;
   const W = { in: 1, cw: 1.25, cr: 0.1, out: 5 };   // 입력 환산 가중치 (서버 보고서와 같은 값)
+  const KRW_RATE = 1400;
+
+  // API 표준 단가 ($ / 1M tokens) 기준 환산 추정
+  function modelRates(modelName) {
+    const m = String(modelName || '').toLowerCase();
+    if (/opus|fable|reserve/.test(m)) return { in: 5.0, cw: 6.25, cr: 0.5, out: 25.0 };
+    if (/flash-worker|flash|haiku|luna|mini/.test(m)) return { in: 0.3, cw: 0.375, cr: 0.03, out: 2.5 };
+    if (/gemini|argon|hydrogen|neon|orchestrator/.test(m)) return { in: 1.25, cw: 1.25, cr: 0.31, out: 10.0 };
+    return { in: 3.0, cw: 3.75, cr: 0.3, out: 15.0 }; // Sonnet / GPT-6 / 일반 표준
+  }
+
+  function estimateCost(r, modelName) {
+    if (!r) return { usd: 0, krw: 0 };
+    const rate = modelRates(modelName || r.model);
+    const usd = ((r.in || 0) * rate.in + (r.cw || 0) * rate.cw + (r.cr || 0) * rate.cr + (r.out || 0) * rate.out) / 1e6;
+    return { usd, krw: Math.round(usd * KRW_RATE) };
+  }
 
   const weighted = (r) => r.in * W.in + r.cw * W.cw + r.cr * W.cr + r.out * W.out;
   const provider = (src) => (src === 'claude' ? 'Claude' : src === 'codex' ? 'ChatGPT' : src === 'antigravity' || src === 'gemini' ? 'Gemini' : src);
@@ -42,8 +59,11 @@
     for (let i = 2 * period - 1; i >= period; i--) prevDays.add(dayKey(today.getTime() - i * DAY));
     const inCur = new Set(days);
 
-    const zero = () => ({ in: 0, cw: 0, cr: 0, out: 0, n: 0, w: 0 });
-    const add = (a, r) => { a.in += r.in; a.cw += r.cw; a.cr += r.cr; a.out += r.out; a.n += r.n; a.w += weighted(r); };
+    const zero = () => ({ in: 0, cw: 0, cr: 0, out: 0, n: 0, w: 0, usd: 0 });
+    const add = (a, r) => {
+      a.in += r.in; a.cw += r.cw; a.cr += r.cr; a.out += r.out; a.n += r.n; a.w += weighted(r);
+      a.usd += estimateCost(r, r.model).usd;
+    };
     const cur = zero(), prev = zero();
     const byProvider = {}, byModel = {}, byProject = {};
     const daily = Object.fromEntries(days.map((d) => [d, { Claude: 0, ChatGPT: 0, Gemini: 0 }]));
@@ -77,8 +97,10 @@
     return {
       period, targetProvider: targetProvider || 'all', days, cur, prev, daily, hours,
       byProvider,
-      byModel: Object.values(byModel).sort((a, b) => b.w - a.w),
+      byModel: Object.values(byModel).map((m) => Object.assign(m, { estUsd: m.usd, estKrw: Math.round(m.usd * KRW_RATE) })).sort((a, b) => b.w - a.w),
       byProject: Object.entries(byProject).map(([name, v]) => Object.assign({ name }, v)).sort((a, b) => b.w - a.w),
+      estUsd: cur.usd,
+      estKrw: Math.round(cur.usd * KRW_RATE),
       deltaPct: prev.w > 0 ? ((cur.w - prev.w) / prev.w) * 100 : null,
       cacheRate: ctxIn > 0 ? (cur.cr / ctxIn) * 100 : null,
       outShare: cur.w > 0 ? ((cur.out * W.out) / cur.w) * 100 : null,
@@ -87,6 +109,46 @@
       activeDays,
       peakHours: hours.map((w, h) => ({ h, w })).filter((x) => x.w > 0).sort((a, b) => b.w - a.w).slice(0, 3).map((x) => x.h)
     };
+  }
+
+  /** 실시간 페이스(번레이트) 및 이상 급증(Spike) 감지 */
+  function calcVelocity(report, targetProvider) {
+    const empty = { todayW: 0, avg7dW: 0, todayPct: 0, burn5h: 0, perHour: 0, status: 'idle', statusLabel: '대기 중' };
+    if (!report) return empty;
+    const s7 = summarize(report, 7, targetProvider);
+    const todayKey = dayKey(Date.now());
+    const dayTotal = (dk) => {
+      const d = s7.daily[dk] || {};
+      if (targetProvider && targetProvider !== 'all') return d[targetProvider] || 0;
+      return (d.Claude || 0) + (d.ChatGPT || 0) + (d.Gemini || 0);
+    };
+    const todayW = dayTotal(todayKey);
+    const prev6 = s7.days.filter((d) => d !== todayKey).map(dayTotal);
+    const activePrev = prev6.filter((v) => v > 0);
+    const avg7dW = activePrev.length ? activePrev.reduce((a, b) => a + b, 0) / activePrev.length : (s7.cur.w / 7);
+    const todayPct = avg7dW > 0 ? Math.round((todayW / avg7dW) * 100) : (todayW > 0 ? 100 : 0);
+
+    const nowH = new Date(); nowH.setMinutes(0, 0, 0);
+    const endMs = nowH.getTime();
+    const hMap = {};
+    for (const h of (report.hourly || [])) {
+      const p = provider(h.src);
+      if (targetProvider && targetProvider !== 'all' && p !== targetProvider) continue;
+      const k = `${h.d}|${h.h}`;
+      hMap[k] = (hMap[k] || 0) + (Number(h.w) || 0);
+    }
+    let burn5h = 0;
+    for (let i = 0; i < 5; i++) {
+      const d = new Date(endMs - i * 36e5);
+      burn5h += hMap[`${dayKey(d)}|${d.getHours()}`] || 0;
+    }
+    const perHour = burn5h / 5;
+
+    let status = 'good', statusLabel = '정상 페이스';
+    if (burn5h === 0 && todayW === 0) { status = 'idle'; statusLabel = '오늘 미사용'; }
+    else if ((avg7dW > 0 && todayW > avg7dW * 1.8 && todayW > 8e6) || perHour > 8e6) { status = 'warn'; statusLabel = '급증 주의'; }
+    else if (burn5h > 0 && (todayPct >= 110 || perHour > 2e6)) { status = 'info'; statusLabel = '활발한 작업'; }
+    return { todayW, avg7dW, todayPct, burn5h, perHour, status, statusLabel };
   }
 
   /** 지금 속도로 쓰면 초기화 시점에 몇 % 인지, 100% 에 닿는 시각은 언제인지 */
@@ -304,7 +366,7 @@
         cacheRate: 0, savedTokens: 0, savedCostUsd: 0, savedCostKrw: 0,
         avgTokensPerTurn: 0, heavyRatio: 0,
         sub: { cache: 35, model: 30, context: 20, pacing: 15 },
-        alerts: [{ lv: 'info', icon: 'ℹ️', title: '사용 기록 수집 중', desc: '로컬 Claude Code, Codex, Antigravity 기록을 분석하여 알뜰 지수를 산출합니다.' }]
+        alerts: [{ lv: 'info', icon: 'tip', title: '사용 기록 수집 중', desc: '로컬 Claude Code, Codex, Antigravity 기록을 분석하여 알뜰 지수를 산출합니다.' }]
       };
     }
 
@@ -393,6 +455,6 @@
   window.TDA = {
     DEFAULT_MODELS, summarize, projection, buildTips, buildPayload, buildPrompt,
     listModels, generate, renderMarkdown, prettyModel, weighted, provider, dayKey,
-    calcFrugality, summarizeVault
+    calcFrugality, summarizeVault, estimateCost, calcVelocity
   };
 })();

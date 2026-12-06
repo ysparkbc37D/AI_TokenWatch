@@ -36,11 +36,12 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 body {
   min-height: 100vh;
   background:
-    radial-gradient(1200px 600px at 10% -10%, rgba(56, 189, 248, .08), transparent 60%),
-    radial-gradient(900px 500px at 100% 0%, rgba(167, 139, 250, .07), transparent 60%),
+    radial-gradient(1100px 540px at 8% -12%, rgba(56, 189, 248, .09), transparent 58%),
+    radial-gradient(880px 480px at 96% -4%, rgba(167, 139, 250, .08), transparent 56%),
+    radial-gradient(600px 400px at 50% 105%, rgba(52, 211, 153, .04), transparent 60%),
     var(--bg);
   color: var(--text);
-  font: 13.5px/1.5 "Segoe UI", "Malgun Gothic", system-ui, sans-serif;
+  font: 13.5px/1.52 "Pretendard Variable", "Pretendard", "Inter", "Segoe UI", "Malgun Gothic", system-ui, sans-serif;
   word-break: keep-all;
   -webkit-font-smoothing: antialiased;
 }
@@ -272,14 +273,183 @@ main {
 .card-head .right { margin-left: auto; display: flex; gap: 8px; align-items: center; }
 
 /* ---------- KPI 타일 ---------- */
-.kpi { padding: 14px 16px 12px; overflow: hidden; }
+.kpi { padding: 15px 17px 13px; overflow: hidden; }
 .kpi::before {
   content: "";
   position: absolute;
   inset: 0 0 auto 0;
   height: 2px;
-  background: var(--accent, var(--gem));
-  opacity: .9;
+  background: linear-gradient(90deg, var(--accent, var(--gem)), transparent 88%);
+  opacity: .95;
+}
+.kpi.kpi-link {
+  cursor: pointer;
+  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.2s, box-shadow 0.2s;
+}
+.kpi.kpi-link:hover {
+  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--accent, var(--gem)) 45%, rgba(255,255,255,0.12));
+}
+.kpi.kpi-link:active { transform: translateY(0) scale(0.99); }
+.kpi-arrow {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--faint);
+  transition: transform 0.2s, color 0.2s;
+}
+.kpi.kpi-link:hover .kpi-arrow {
+  color: var(--accent, var(--gem));
+  transform: translate(2px, -2px);
+}
+
+/* ---------- 실시간 페이스 · 비용 텔레메트리 스트립 ---------- */
+.telemetry-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  padding: 11px 16px;
+  border-radius: 14px;
+  background: linear-gradient(90deg, rgba(15, 26, 46, 0.85), rgba(19, 32, 58, 0.72));
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
+  align-items: center;
+}
+.tel-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 2px 10px;
+  border-right: 1px solid rgba(255, 255, 255, 0.06);
+}
+.tel-item:first-child { padding-left: 2px; }
+.tel-item:last-child {
+  border-right: 0;
+  padding-right: 2px;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.tel-lbl {
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--sub);
+}
+.tel-val {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 15px;
+  font-weight: 700;
+  color: #fff;
+  font-variant-numeric: tabular-nums;
+}
+.tel-val small {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--sub);
+}
+.tel-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.tel-pill::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.tel-pill.lv-good { background: rgba(52, 211, 153, 0.14); color: var(--good); border: 1px solid rgba(52, 211, 153, 0.28); }
+.tel-pill.lv-info { background: rgba(56, 189, 248, 0.14); color: var(--gem); border: 1px solid rgba(56, 189, 248, 0.28); }
+.tel-pill.lv-warn { background: rgba(251, 191, 36, 0.16); color: var(--warn); border: 1px solid rgba(251, 191, 36, 0.35); }
+.tel-pill.lv-idle { background: rgba(148, 163, 184, 0.12); color: var(--sub); border: 1px solid rgba(148, 163, 184, 0.22); }
+.btn-export {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 11px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(15, 23, 42, 0.72);
+  color: var(--text);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+  touch-action: manipulation;
+}
+.btn-export:hover {
+  background: rgba(56, 189, 248, 0.14);
+  border-color: rgba(56, 189, 248, 0.4);
+  color: #38bdf8;
+}
+.btn-export:active { transform: scale(0.96); }
+
+/* ---------- 토큰 구성 스택 바 (Input / Cache Write / Cache Read / Output) ---------- */
+.mix-wrap {
+  margin-top: 14px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(6, 11, 23, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+}
+.mix-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 11px;
+  color: var(--sub);
+  margin-bottom: 7px;
+}
+.mix-head b { color: var(--text); font-weight: 600; }
+.mix-bar {
+  display: flex;
+  height: 9px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.05);
+  gap: 1.5px;
+}
+.mix-seg {
+  height: 100%;
+  transition: width 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.mix-legend {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px 10px;
+  margin-top: 8px;
+  font-size: 11px;
+}
+.mix-leg-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--sub);
+  min-width: 0;
+}
+.mix-leg-item i {
+  width: 7px;
+  height: 7px;
+  border-radius: 2px;
+  flex: none;
+}
+.mix-leg-item b {
+  margin-left: auto;
+  color: var(--text);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 .kpi-label { font-size: 11px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--sub); display: flex; gap: 8px; align-items: center; }
 .kpi-label i { width: 8px; height: 8px; border-radius: 2px; background: var(--accent, var(--gem)); }
@@ -983,6 +1153,8 @@ body {
   .span-3 { grid-column: span 6; }
   .span-4, .span-5, .span-8 { grid-column: span 12; }
   .span-6 { grid-column: span 12; }
+  .telemetry-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tel-item:nth-child(2) { border-right: 0; }
   .card.trend-card { min-height: auto; }
   .trend-card .chart.trend {
     min-height: 250px;
@@ -993,6 +1165,9 @@ body {
   .top, main, .foot { padding-left: 14px; padding-right: 14px; }
   .foot { padding-bottom: max(20px, env(safe-area-inset-bottom)); }
   .span-3 { grid-column: span 12; }
+  .telemetry-strip { grid-template-columns: 1fr; padding: 10px 12px; gap: 8px; }
+  .tel-item { border-right: 0; border-bottom: 1px solid rgba(255, 255, 255, 0.06); padding: 4px 2px 8px; }
+  .tel-item:last-child { border-bottom: 0; padding-bottom: 2px; }
   .donut-wrap { flex-direction: column; align-items: stretch; }
   .donut { margin: 0 auto; }
   .kpi-value { font-size: 26px; }

@@ -449,8 +449,9 @@
       if (sum) {
         const s7 = A.summarize(S.report, 7);
         const d = s7.deltaPct;
+        const costTag = s7.estKrw ? ` · ≈ ₩${s7.estKrw.toLocaleString('ko-KR')}` : '';
         kpi('kpiTokens', V.fmtNum(s7.cur.w), '',
-          d == null ? '지난주 기록 없음' : [span(`${d >= 0 ? '▲' : '▼'} ${Math.abs(Math.round(d))}%`, d > 10 ? 'up' : d < -10 ? 'down' : 'flat'), ' 지난주 대비 · 3사 통합'],
+          d == null ? `지난주 기록 없음${costTag}` : [span(`${d >= 0 ? '▲' : '▼'} ${Math.abs(Math.round(d))}%`, d > 10 ? 'up' : d < -10 ? 'down' : 'flat'), ` 지난주 대비${costTag}`],
           s7.days.map((day) => (s7.daily[day].Claude || 0) + (s7.daily[day].ChatGPT || 0) + (s7.daily[day].Gemini || 0)), '#a78bfa', 'bars');
       } else kpi('kpiTokens', '–', '', '로컬 기록 집계 중…', [], '#a78bfa');
     }
@@ -772,7 +773,8 @@
     const sum = S.report ? A.summarize(S.report, S.period, targetProv) : null;
     if (!sum) {
       $('#donut').replaceChildren(); $('#donutLegend').replaceChildren(); $('#stats').replaceChildren();
-      $('#modelRows').innerHTML = '<tr><td colspan="5" class="empty">로컬 기록을 집계하는 중…</td></tr>';
+      if ($('#tokenMix')) $('#tokenMix').replaceChildren();
+      $('#modelRows').innerHTML = '<tr><td colspan="6" class="empty">로컬 기록을 집계하는 중…</td></tr>';
       return;
     }
     // 도넛: 모델 상위 5 + 기타
@@ -789,12 +791,53 @@
       $('b', li).textContent = sum.cur.w > 0 ? `${Math.round((s.value / sum.cur.w) * 100)}%` : '–';
       return li;
     }));
+
+    // 4대 토큰 구성 스택 바 (Input / Cache Write / Cache Read / Output)
+    const mixEl = $('#tokenMix');
+    if (mixEl) {
+      const c = sum.cur;
+      const totRaw = (c.in || 0) + (c.cw || 0) + (c.cr || 0) + (c.out || 0);
+      const parts = [
+        { label: '신규 입력', val: c.in || 0, color: '#60a5fa' },
+        { label: '캐시 쓰기', val: c.cw || 0, color: '#a78bfa' },
+        { label: '캐시 읽기', val: c.cr || 0, color: '#34d399' },
+        { label: '출력 토큰', val: c.out || 0, color: '#f472b6' }
+      ];
+      mixEl.replaceChildren();
+      const head = document.createElement('div');
+      head.className = 'mix-head';
+      head.innerHTML = `<span>토큰 유형 구성 (실제 토큰)</span><b>${V.fmtNum(totRaw)}</b>`;
+      const bar = document.createElement('div');
+      bar.className = 'mix-bar';
+      const leg = document.createElement('div');
+      leg.className = 'mix-legend';
+      parts.forEach((p) => {
+        const pct = totRaw > 0 ? (p.val / totRaw) * 100 : 0;
+        if (pct > 0) {
+          const seg = document.createElement('div');
+          seg.className = 'mix-seg';
+          seg.style.width = `${Math.max(1.5, pct)}%`;
+          seg.style.background = p.color;
+          seg.title = `${p.label}: ${V.fmtNum(p.val)} (${pct.toFixed(1)}%)`;
+          bar.append(seg);
+        }
+        const item = document.createElement('div');
+        item.className = 'mix-leg-item';
+        const dot = document.createElement('i'); dot.style.background = p.color;
+        const lbl = document.createElement('span'); lbl.textContent = p.label;
+        const val = document.createElement('b'); val.textContent = totRaw > 0 ? `${V.fmtNum(p.val)} (${pct >= 1 ? Math.round(pct) : pct > 0 ? '<1' : 0}%)` : '–';
+        item.append(dot, lbl, val);
+        leg.append(item);
+      });
+      mixEl.append(head, bar, leg);
+    }
+
     const d = sum.deltaPct;
     const stats = [
       ['답변 수', `${sum.cur.n.toLocaleString('ko-KR')}회`],
       [`지난 ${sum.period === 7 ? '주' : '달'} 대비`, d == null ? '–' : `${d >= 0 ? '+' : ''}${Math.round(d)}%`],
       ['하루 평균', V.fmtNum(sum.cur.w / sum.period)],
-      ['실제 토큰 합', V.fmtNum(sum.cur.in + sum.cur.cw + sum.cur.cr + sum.cur.out)]
+      ['API 환산 비용', sum.estKrw ? `₩${sum.estKrw.toLocaleString('ko-KR')}` : '$0']
     ];
     $('#stats').replaceChildren(...stats.map(([k, v]) => { const e = document.createElement('div'); e.className = 'stat'; e.innerHTML = '<span></span><b></b>'; $('span', e).textContent = k; $('b', e).textContent = v; return e; }));
 
@@ -820,17 +863,19 @@
     const rows = sum.byModel.slice(0, 8).map((m) => {
       const tr = document.createElement('tr');
       const ctx = m.in + m.cw + m.cr;
-      tr.innerHTML = '<td></td><td><span class="pill"></span></td><td class="num"></td><td class="num"></td><td class="num"></td>';
+      tr.innerHTML = '<td></td><td><span class="pill"></span></td><td class="num"></td><td class="num"></td><td class="num"></td><td class="num"></td>';
       tr.children[0].textContent = m.name; tr.children[0].title = m.model;
       const pill = $('.pill', tr); pill.textContent = m.provider;
       const pillColor = m.provider === 'Claude' ? COLOR.claude : m.provider === 'ChatGPT' ? COLOR.gpt : COLOR.gemini;
       pill.style.setProperty('--c', pillColor);
       tr.children[2].textContent = m.n.toLocaleString('ko-KR');
       tr.children[3].textContent = V.fmtNum(m.w);
-      tr.children[4].textContent = ctx > 0 ? `${Math.round((m.cr / ctx) * 100)}%` : '–';
+      tr.children[4].textContent = m.estUsd != null ? `$${m.estUsd.toFixed(2)}` : '–';
+      tr.children[4].title = m.estKrw ? `약 ₩${m.estKrw.toLocaleString('ko-KR')}` : '';
+      tr.children[5].textContent = ctx > 0 ? `${Math.round((m.cr / ctx) * 100)}%` : '–';
       return tr;
     });
-    $('#modelRows').replaceChildren(...(rows.length ? rows : [Object.assign(document.createElement('tr'), { innerHTML: '<td colspan="5" class="empty">이 기간 기록 없음</td>' })]));
+    $('#modelRows').replaceChildren(...(rows.length ? rows : [Object.assign(document.createElement('tr'), { innerHTML: '<td colspan="6" class="empty">이 기간 기록 없음</td>' })]));
 
     // 효율 링 · 시간대 · 프로젝트
     $('#rings').replaceChildren(
@@ -918,12 +963,35 @@
     const targetProv = PAGE === 'gemini' ? 'Gemini' : PAGE === 'claude' ? 'Claude' : PAGE === 'chatgpt' ? 'ChatGPT' : null;
     const sum = S.report ? A.summarize(S.report, S.period, targetProv) : null;
     renderKpis(L, sum);
+    renderTelemetry(sum, targetProv);
     renderLimits(L, act);
     if (full) {
       renderAnalysis(sum);
       renderFrugality(sum);
     }
     renderTips(sum, L);
+  }
+
+  // ---------- 실시간 페이스 · 번레이트 · 환산 비용 텔레메트리 스트립 ----------
+  function renderTelemetry(sum, targetProv) {
+    const strip = $('#telemetryStrip');
+    if (!strip || !A.calcVelocity) return;
+    const v = A.calcVelocity(S.report, targetProv);
+    const todayEl = $('#telToday');
+    const todayPctEl = $('#telTodayPct');
+    const burnEl = $('#telBurn');
+    const costKrwEl = $('#telCostKrw');
+    const costUsdEl = $('#telCostUsd');
+    const statusEl = $('#telStatus');
+    if (todayEl) todayEl.textContent = v.todayW > 0 ? V.fmtNum(v.todayW) : '0';
+    if (todayPctEl) todayPctEl.textContent = v.avg7dW > 0 ? `일평균 대비 ${v.todayPct}%` : '일평균 집계 중';
+    if (burnEl) burnEl.textContent = v.perHour > 0 ? V.fmtNum(v.perHour) : '0';
+    if (costKrwEl) costKrwEl.textContent = sum ? `약 ₩${(sum.estKrw || 0).toLocaleString('ko-KR')}` : '–';
+    if (costUsdEl) costUsdEl.textContent = sum ? `~$${(sum.estUsd || 0).toFixed(2)} (${S.period}일)` : '';
+    if (statusEl) {
+      statusEl.className = `tel-pill lv-${v.status}`;
+      statusEl.textContent = v.statusLabel;
+    }
   }
 
   // ---------- 알뜰 토큰 사용 지수 (Frugality Hub) ----------
@@ -1375,6 +1443,49 @@
     });
   }
 
+  // ---------- 클릭 가능한 KPI 카드 & CSV 내보내기 ----------
+  function initExtras() {
+    document.querySelectorAll('.kpi[data-href]').forEach((card) => {
+      card.setAttribute('role', 'link');
+      card.setAttribute('tabindex', '0');
+      const go = () => { if (card.dataset.href) location.href = card.dataset.href; };
+      card.addEventListener('click', go);
+      card.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } });
+    });
+
+    const csvBtn = $('#exportCsvBtn');
+    if (csvBtn) {
+      csvBtn.addEventListener('click', () => {
+        if (!S.report || !Array.isArray(S.report.daily) || !S.report.daily.length) {
+          alert('내보낼 토큰 기록이 아직 로드되지 않았습니다.');
+          return;
+        }
+        const esc = (v) => `"${String(v == null ? '' : v).replace(/"/g, '""')}"`;
+        const header = ['날짜', '제공자', '모델', '프로젝트', '입력토큰', '캐시쓰기', '캐시읽기', '출력토큰', '입력환산', '답변수', '환산비용USD', '환산비용KRW'];
+        const lines = [header.map(esc).join(',')];
+        const sorted = [...S.report.daily].sort((a, b) => (b.d || '').localeCompare(a.d || ''));
+        sorted.forEach((r) => {
+          const w = Math.round(A.weighted(r));
+          const c = A.estimateCost ? A.estimateCost(r, r.model) : { usd: 0, krw: 0 };
+          lines.push([
+            r.d, A.provider(r.src), A.prettyModel(r.model), r.project || '',
+            Math.round(r.in || 0), Math.round(r.cw || 0), Math.round(r.cr || 0), Math.round(r.out || 0),
+            w, r.n || 0, c.usd.toFixed(4), c.krw
+          ].map(esc).join(','));
+        });
+        const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `AI_TokenWatch_${A.dayKey(Date.now())}.csv`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      });
+    }
+  }
+
   // ---------- 시작 ----------
   const srvEl = $('#serverAddr');
   if (srvEl) srvEl.textContent = `서버 ${API ? 'localhost:8089' : location.host}`;
@@ -1382,6 +1493,7 @@
   initDefaultModels();
   initPwa();
   initRefreshBtn();
+  initExtras();
   render(true);
   pollQuota();
   loadHistory();

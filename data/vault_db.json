@@ -1,5 +1,5 @@
 {
-    "updatedAt":  "2026-12-27T14:49:16.3475124+09:00",
+    "updatedAt":  "2026-12-27T15:19:06.4095944+09:00",
     "months":  {
                    "2026-11":  {
                                    "month":  "2026-11",
@@ -44,14 +44,14 @@
                                },
                    "2026-12":  {
                                    "month":  "2026-12",
-                                   "total":  1057508054.4499996,
-                                   "in":  108595287,
+                                   "total":  1060556076.8499994,
+                                   "in":  109365038,
                                    "cw":  138795031,
-                                   "cr":  5905699437,
-                                   "out":  36969807,
-                                   "turns":  24010,
+                                   "cr":  5923946051,
+                                   "out":  37060529,
+                                   "turns":  24056,
                                    "byProvider":  {
-                                                      "antigravity":  236360012.89999992,
+                                                      "antigravity":  239408035.29999995,
                                                       "claude":  821148041.54999971
                                                   },
                                    "byModel":  {
@@ -61,7 +61,7 @@
                                                    "claude-sonnet-5-5":  42240264.05,
                                                    "claude-opus-5-6":  399583568.60000008,
                                                    "claude-opus-5-5":  376946090.45000011,
-                                                   "gemini-flash-worker-agy":  52895950.2,
+                                                   "gemini-flash-worker-agy":  53940003.900000006,
                                                    "gemini-4-neon-medium":  32467405.299999997,
                                                    "gemini-4-neon-high":  25973324.3,
                                                    "Orchestrator (Neon)":  3831872.1,
@@ -69,7 +69,7 @@
                                                    "claude-haiku-5-5":  2378118.45,
                                                    "gemini-4-hydrogen-tiered-high":  1874540.2,
                                                    "Gemini 4 Neon (XHigh)":  732055.1,
-                                                   "gemini-pro-orchestrator-neon":  34815082.499999993,
+                                                   "gemini-pro-orchestrator-neon":  36819051.199999996,
                                                    "Gemini 4 Neon (High)":  1057711.9,
                                                    "gemini-4-hydrogen-high":  45957720.3,
                                                    "gemini-4-carbon-high":  2382248.4000000004,
@@ -133,8 +133,8 @@
     "years":  {
                   "2026":  {
                                "year":  "2026",
-                               "total":  2116896583.5500002,
-                               "turns":  51354,
+                               "total":  2119944605.9500003,
+                               "turns":  51400,
                                "months":  [
                                               {
                                                   "month":  "2026-11",
@@ -179,14 +179,14 @@
                                               },
                                               {
                                                   "month":  "2026-12",
-                                                  "total":  1057508054.4499996,
-                                                  "in":  108595287,
+                                                  "total":  1060556076.8499994,
+                                                  "in":  109365038,
                                                   "cw":  138795031,
-                                                  "cr":  5905699437,
-                                                  "out":  36969807,
-                                                  "turns":  24010,
+                                                  "cr":  5923946051,
+                                                  "out":  37060529,
+                                                  "turns":  24056,
                                                   "byProvider":  {
-                                                                     "antigravity":  236360012.89999992,
+                                                                     "antigravity":  239408035.29999995,
                                                                      "claude":  821148041.54999971
                                                                  },
                                                   "byModel":  {
@@ -196,7 +196,7 @@
                                                                   "claude-sonnet-5-5":  42240264.05,
                                                                   "claude-opus-5-6":  399583568.60000008,
                                                                   "claude-opus-5-5":  376946090.45000011,
-                                                                  "gemini-flash-worker-agy":  52895950.2,
+                                                                  "gemini-flash-worker-agy":  53940003.900000006,
                                                                   "gemini-4-neon-medium":  32467405.299999997,
                                                                   "gemini-4-neon-high":  25973324.3,
                                                                   "Orchestrator (Neon)":  3831872.1,
@@ -204,7 +204,7 @@
                                                                   "claude-haiku-5-5":  2378118.45,
                                                                   "gemini-4-hydrogen-tiered-high":  1874540.2,
                                                                   "Gemini 4 Neon (XHigh)":  732055.1,
-                                                                  "gemini-pro-orchestrator-neon":  34815082.499999993,
+                                                                  "gemini-pro-orchestrator-neon":  36819051.199999996,
                                                                   "Gemini 4 Neon (High)":  1057711.9,
                                                                   "gemini-4-hydrogen-high":  45957720.3,
                                                                   "gemini-4-carbon-high":  2382248.4000000004,

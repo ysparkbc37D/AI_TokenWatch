@@ -1,5 +1,5 @@
 {
-    "updatedAt":  "2027-01-01T07:19:21.3043825+09:00",
+    "updatedAt":  "2027-01-01T07:49:31.3574301+09:00",
     "months":  {
                    "2026-11":  {
                                    "month":  "2026-11",
@@ -101,19 +101,20 @@
                                },
                    "2027-01":  {
                                    "month":  "2027-01",
-                                   "total":  4407862.1,
-                                   "in":  2447009,
+                                   "total":  7781866.7000000011,
+                                   "in":  4114715,
                                    "cw":  0,
-                                   "cr":  15941031,
-                                   "out":  73350,
-                                   "turns":  44,
+                                   "cr":  28777117,
+                                   "out":  157888,
+                                   "turns":  87,
                                    "byProvider":  {
-                                                      "antigravity":  4407862.1
+                                                      "antigravity":  7781866.7000000011
                                                   },
                                    "byModel":  {
-                                                   "gemini-helium-high":  2664508.3,
+                                                   "gemini-helium-high":  4869367.5,
                                                    "Gemini Neon (High)":  537962,
-                                                   "gemini-4-neon-high":  1205391.8
+                                                   "gemini-4-neon-high":  2150459.3,
+                                                   "claude-opus-5-5-medium":  224077.90000000002
                                                }
                                },
                    "2026-08":  {
@@ -289,29 +290,30 @@
                            },
                   "2027":  {
                                "year":  "2027",
-                               "total":  4407862.1,
-                               "turns":  44,
+                               "total":  7781866.7000000011,
+                               "turns":  87,
                                "months":  [
                                               {
                                                   "month":  "2027-01",
-                                                  "total":  4407862.1,
-                                                  "in":  2447009,
+                                                  "total":  7781866.7000000011,
+                                                  "in":  4114715,
                                                   "cw":  0,
-                                                  "cr":  15941031,
-                                                  "out":  73350,
-                                                  "turns":  44,
+                                                  "cr":  28777117,
+                                                  "out":  157888,
+                                                  "turns":  87,
                                                   "byProvider":  {
-                                                                     "antigravity":  4407862.1
+                                                                     "antigravity":  7781866.7000000011
                                                                  },
                                                   "byModel":  {
-                                                                  "gemini-helium-high":  2664508.3,
+                                                                  "gemini-helium-high":  4869367.5,
                                                                   "Gemini Neon (High)":  537962,
-                                                                  "gemini-4-neon-high":  1205391.8
+                                                                  "gemini-4-neon-high":  2150459.3,
+                                                                  "claude-opus-5-5-medium":  224077.90000000002
                                                               }
                                               }
                                           ]
                            }
               },
-    "totalRows":  359,
+    "totalRows":  361,
     "engine":  "SQLite + Portable JSON Vault"
 }

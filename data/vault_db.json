@@ -1,9 +1,9 @@
 {
-    "updatedAt":  "2027-01-01T00:43:21.0407508+09:00",
+    "updatedAt":  "2027-01-01T00:49:18.7944854+09:00",
     "months":  {
                    "2026-11":  {
                                    "month":  "2026-11",
-                                   "total":  906034890.7499994,
+                                   "total":  906034890.74999928,
                                    "in":  167511043,
                                    "cw":  38898399,
                                    "cr":  5619085340,
@@ -11,7 +11,7 @@
                                    "turns":  24308,
                                    "byProvider":  {
                                                       "antigravity":  505274046.69999993,
-                                                      "claude":  400760844.04999995
+                                                      "claude":  400760844.05
                                                   },
                                    "byModel":  {
                                                    "Gemini 4 Argon (Medium)":  5232929.7,
@@ -101,17 +101,17 @@
                                },
                    "2027-01":  {
                                    "month":  "2027-01",
-                                   "total":  4362407.8,
-                                   "in":  2437213,
+                                   "total":  4407862.1,
+                                   "in":  2447009,
                                    "cw":  0,
-                                   "cr":  15730248,
-                                   "out":  70434,
-                                   "turns":  41,
+                                   "cr":  15941031,
+                                   "out":  73350,
+                                   "turns":  44,
                                    "byProvider":  {
-                                                      "antigravity":  4362407.8
+                                                      "antigravity":  4407862.1
                                                   },
                                    "byModel":  {
-                                                   "gemini-helium-high":  2619054,
+                                                   "gemini-helium-high":  2664508.3,
                                                    "Gemini Neon (High)":  537962,
                                                    "gemini-4-neon-high":  1205391.8
                                                }
@@ -152,12 +152,12 @@
     "years":  {
                   "2026":  {
                                "year":  "2026",
-                               "total":  2164904048.3500004,
+                               "total":  2164904048.35,
                                "turns":  52067,
                                "months":  [
                                               {
                                                   "month":  "2026-11",
-                                                  "total":  906034890.7499994,
+                                                  "total":  906034890.74999928,
                                                   "in":  167511043,
                                                   "cw":  38898399,
                                                   "cr":  5619085340,
@@ -165,7 +165,7 @@
                                                   "turns":  24308,
                                                   "byProvider":  {
                                                                      "antigravity":  505274046.69999993,
-                                                                     "claude":  400760844.04999995
+                                                                     "claude":  400760844.05
                                                                  },
                                                   "byModel":  {
                                                                   "Gemini 4 Argon (Medium)":  5232929.7,
@@ -289,22 +289,22 @@
                            },
                   "2027":  {
                                "year":  "2027",
-                               "total":  4362407.8,
-                               "turns":  41,
+                               "total":  4407862.1,
+                               "turns":  44,
                                "months":  [
                                               {
                                                   "month":  "2027-01",
-                                                  "total":  4362407.8,
-                                                  "in":  2437213,
+                                                  "total":  4407862.1,
+                                                  "in":  2447009,
                                                   "cw":  0,
-                                                  "cr":  15730248,
-                                                  "out":  70434,
-                                                  "turns":  41,
+                                                  "cr":  15941031,
+                                                  "out":  73350,
+                                                  "turns":  44,
                                                   "byProvider":  {
-                                                                     "antigravity":  4362407.8
+                                                                     "antigravity":  4407862.1
                                                                  },
                                                   "byModel":  {
-                                                                  "gemini-helium-high":  2619054,
+                                                                  "gemini-helium-high":  2664508.3,
                                                                   "Gemini Neon (High)":  537962,
                                                                   "gemini-4-neon-high":  1205391.8
                                                               }

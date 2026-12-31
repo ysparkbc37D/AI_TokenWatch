@@ -932,24 +932,71 @@
     zap: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>'
   };
 
+  // ---------- 데이터 신선도 배너 ----------
+  // 스냅샷 모드에서는 '불러온 시각'이 아니라 '데이터가 만들어진 시각'(tokens.generatedAt)을 기준으로 판단한다.
+  function dataAge(now) {
+    const gen = S.report && Number(S.report.generatedAt);
+    return Number.isFinite(gen) && gen > 0 ? { at: gen, age: now - gen } : null;
+  }
+  function renderFreshness(now) {
+    let el = document.getElementById('freshBanner');
+    if (!el) {
+      const main = document.querySelector('main');
+      if (!main) return;
+      el = document.createElement('div');
+      el.id = 'freshBanner';
+      el.className = 'fresh-banner';
+      el.setAttribute('role', 'status');
+      el.hidden = true;
+      main.prepend(el);
+    }
+    const d = dataAge(now);
+    let kind = null, title = '', desc = '';
+    if (S.serverOk === false) {
+      kind = 'bad';
+      title = '수집 서버 응답 없음';
+      desc = '로컬 서버(localhost:8089)가 꺼져 있습니다. 워치독이 10분 안에 자동 재시작하며, 즉시 켜려면 대시보드_실행.bat 을 실행하세요.';
+    } else if (S.dataSource === 'snapshot' && d && d.age > 75 * MIN) {
+      kind = d.age > 6 * HOUR ? 'bad' : 'warn';
+      title = `데이터가 ${ago(d.age)} 기준입니다`;
+      desc = `마지막 PC 동기화 ${when(d.at)} · PC의 수집 서버가 꺼져 있거나 절전 모드일 수 있습니다 (정상 시 30분마다 갱신).`;
+    } else if (S.dataSource === 'live' && d && d.age > 15 * MIN) {
+      kind = 'warn';
+      title = `토큰 집계가 ${ago(d.age)}에 멈췄습니다`;
+      desc = '서버는 응답하지만 로그 집계가 갱신되지 않습니다. logs/serve.log 를 확인하세요.';
+    }
+    el.hidden = !kind;
+    if (!kind) return;
+    el.dataset.kind = kind;
+    el.innerHTML = '';
+    const strong = document.createElement('strong');
+    strong.textContent = title;
+    const span = document.createElement('span');
+    span.textContent = desc;
+    el.append(strong, span);
+  }
+
   // ---------- 전체 ----------
   function render(full) {
     const L = live();
     const act = localActivity();
     const now = Date.now();
-    const srvKind = S.serverOk === false ? 'off' : S.serverOk ? (S.dataSource === 'snapshot' ? 'stale' : 'live') : 'wait';
+    const dAge = dataAge(now);
+    const srvKind = S.serverOk === false ? 'off' : S.serverOk ? (S.dataSource === 'snapshot' ? (dAge && dAge.age > 6 * HOUR ? 'off' : 'stale') : 'live') : 'wait';
     const srvTip = S.serverOk === false
-      ? '서버 꺼짐 · 실행 파일을 다시 눌러 주세요'
+      ? '서버 꺼짐 · 워치독이 10분 안에 자동 재시작합니다'
       : S.dataSource === 'snapshot'
-        ? `정적 스냅샷 모드 · 마지막 로드 ${S.lastSyncAt ? ago(now - S.lastSyncAt) : '방금'}`
+        ? `정적 스냅샷 모드 · 데이터 기준 ${dAge ? ago(dAge.age) : '확인 중'}`
         : `로컬 서버 실시간 연동 · 마지막 갱신 ${S.lastSyncAt ? ago(now - S.lastSyncAt) : '방금'}`;
     chip('chipServer', srvKind, srvTip);
+    renderFreshness(now);
     const srvChipTxt = $('#chipServer span:last-child');
     if (srvChipTxt) srvChipTxt.textContent = S.dataSource === 'snapshot' ? '스냅샷' : '서버';
     const srvEl = $('#serverAddr');
     if (srvEl) {
       const modeLabel = S.dataSource === 'snapshot' ? '정적 스냅샷 (GitHub Sync)' : `로컬 서버 ${API ? 'localhost:8089' : location.host}`;
-      srvEl.textContent = S.lastSyncAt ? `${modeLabel} · ${clock(S.lastSyncAt)} 갱신` : modeLabel;
+      const refAt = S.dataSource === 'snapshot' && dAge ? dAge.at : S.lastSyncAt;
+      srvEl.textContent = refAt ? `${modeLabel} · ${S.dataSource === 'snapshot' ? when(refAt) + ' 데이터' : clock(refAt) + ' 갱신'}` : modeLabel;
     }
     const claudeLiveWeb = !!(L.claude && now - L.claude.at <= STALE);
     chip('chipClaude', claudeLiveWeb || act.Claude.active24h ? 'live' : (L.claude ? 'stale' : 'wait'),

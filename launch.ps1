@@ -6,7 +6,9 @@
 param(
     [int]$Port = 8089,
     [string]$DataDir = "",
-    [switch]$NoBrowser
+    [switch]$NoBrowser,
+    # 워치독 모드: 서버가 이미 정상 응답하면 아무것도 건드리지 않고 끝낸다 (작업 스케줄러가 10분마다 호출)
+    [switch]$EnsureRunning
 )
 
 $ErrorActionPreference = 'Stop'
@@ -89,6 +91,34 @@ function Find-Browser {
 try {
     if (-not (Test-Path -LiteralPath $serve)) { throw "serve.ps1 을 찾을 수 없습니다: $serve" }
 
+    # 0) 워치독 모드: 이미 살아 있으면 그대로 둔다
+    if ($EnsureRunning) {
+        try {
+            $h = Invoke-WebRequest -UseBasicParsing -Uri "${url}api/health" -TimeoutSec 20
+            if ($h.StatusCode -eq 200) { Write-Host "이미 실행 중: $url"; exit 0 }
+        } catch {}
+        # 응답은 늦어도(로그 대량 집계 중) 프로세스가 살아 있고 하트비트가 3분 이내면 죽이지 않는다
+        try {
+            $pidFile = Join-Path $dir 'logs\serve.pid'
+            $hbFile  = Join-Path $dir 'logs\heartbeat.txt'
+            if ((Test-Path $pidFile) -and (Test-Path $hbFile)) {
+                $srvPid = [int]([System.IO.File]::ReadAllText($pidFile).Trim())
+                $hb     = [long]([System.IO.File]::ReadAllText($hbFile).Trim())
+                $age    = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() - $hb
+                $proc   = Get-Process -Id $srvPid -ErrorAction SilentlyContinue
+                if ($proc -and $proc.ProcessName -eq 'powershell' -and $age -lt 180000) {
+                    Write-Host "서버 작업 중(하트비트 $([int]($age/1000))초 전) - 재시작 안 함"; exit 0
+                }
+            }
+        } catch {}
+        try {
+            $logDir = Join-Path $dir 'logs'
+            if (-not (Test-Path $logDir)) { New-Item -ItemType Directory -Path $logDir -Force | Out-Null }
+            $line = "[{0}] [WATCHDOG] server not responding -> restarting" -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss')
+            [System.IO.File]::AppendAllText((Join-Path $logDir 'serve.log'), $line + [Environment]::NewLine, (New-Object System.Text.UTF8Encoding($false)))
+        } catch {}
+    }
+
     # 1) 이전 서버 정리
     if (-not (Clear-Port $Port)) {
         $left = (Get-PortOwners $Port) -join ', '
@@ -102,7 +132,8 @@ try {
     Write-Host "서버 시작: PID $($server.Id)"
 
     $ready = $false
-    for ($i = 0; $i -lt 60; $i++) {
+    # 부팅 직후에는 디스크/네트워크가 느려 첫 응답이 오래 걸릴 수 있으므로 최대 60초 기다린다
+    for ($i = 0; $i -lt 240; $i++) {
         if ($server.HasExited) { break }
         try {
             $r = Invoke-WebRequest -UseBasicParsing -Uri "${url}api/quota" -TimeoutSec 2

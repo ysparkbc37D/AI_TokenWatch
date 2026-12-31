@@ -15,3 +15,5 @@ scratch/
 
 # Git should track data/*.json snapshots for GitHub Pages
 # SQLite database can be created locally
+
+logs/

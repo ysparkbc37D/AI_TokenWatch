@@ -22,6 +22,39 @@ $listener = New-Object System.Net.HttpListener
 $prefix   = "http://localhost:$Port/"
 $listener.Prefixes.Add($prefix)
 
+# ---- logging: hidden windows swallow Write-Host, so keep a rotating log file ----
+$logDir  = Join-Path $baseDir "logs"
+$logFile = Join-Path $logDir "serve.log"
+try {
+    if (-not (Test-Path $logDir)) { New-Item -ItemType Directory -Path $logDir -Force | Out-Null }
+    if ((Test-Path $logFile) -and ((Get-Item $logFile).Length -gt 1MB)) {
+        Move-Item -LiteralPath $logFile -Destination (Join-Path $logDir "serve.old.log") -Force
+    }
+} catch {}
+function Write-Log([string]$msg, [string]$level = "INFO") {
+    $line = "[{0}] [{1}] {2}" -f (Get-Date -Format "yyyy-MM-dd HH:mm:ss"), $level, $msg
+    Write-Host $line
+    try { [System.IO.File]::AppendAllText($logFile, $line + [Environment]::NewLine, (New-Object System.Text.UTF8Encoding($false))) } catch {}
+}
+
+# ---- health counters (served on /api/health) ----
+$script:startedAt      = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+$script:lastSnapshotAt = $null
+$script:lastAgOkAt     = $null
+$script:lastGitSyncAt  = $null
+$script:lastError      = $null
+$script:requestCount   = 0
+
+# Heartbeat file lets the watchdog tell "busy" (long log scan) from "dead"
+$script:hbFile = Join-Path $logDir "heartbeat.txt"
+$script:hbLast = 0
+function Update-Heartbeat {
+    $n = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+    if (($n - $script:hbLast) -lt 15000) { return }
+    $script:hbLast = $n
+    try { [System.IO.File]::WriteAllText($script:hbFile, "$n") } catch {}
+}
+
 $histMax       = 500000     # keep records for years without truncation
 $histKeepAlive = 600000     # write an unchanged sample at most every 10 minutes
 $script:lastSample = $null
@@ -116,12 +149,13 @@ $script:dbNext = 0
 $script:gitNext = 0
 $script:gitSyncProc = $null
 function Invoke-Background {
-    try { Update-Antigravity } catch { Write-Host ("antigravity: " + $_.Exception.Message) -ForegroundColor DarkYellow }
-    try { Update-CodexHistory } catch { Write-Host ("codex: " + $_.Exception.Message) -ForegroundColor DarkYellow }
+    try { Update-Antigravity } catch { Write-Log ("antigravity: " + $_.Exception.Message) "WARN" }
+    try { Update-CodexHistory } catch { Write-Log ("codex: " + $_.Exception.Message) "WARN" }
     $now = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
     if ($now -ge $script:dbNext) {
         $script:dbNext = $now + 60000    # local snapshot every 1 min
-        try { Export-StaticSnapshots } catch {}
+        try { Export-StaticSnapshots; $script:lastSnapshotAt = $now }
+        catch { $script:lastError = "snapshot: " + $_.Exception.Message; Write-Log $script:lastError "WARN" }
     }
     if ($now -ge $script:gitNext) {
         $script:gitNext = $now + 1800000  # GitHub remote sync every 30 min (async)
@@ -135,10 +169,12 @@ function Invoke-Background {
                         $script:gitSyncProc = Start-Process -FilePath 'powershell.exe' `
                             -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', "`"$syncScript`"", '-GitOnly') `
                             -WorkingDirectory $baseDir -WindowStyle Hidden -PassThru
+                        $script:lastGitSyncAt = $now
+                        Write-Log "git sync started (PID $($script:gitSyncProc.Id))"
                     }
                 }
             }
-        } catch {}
+        } catch { Write-Log ("git sync: " + $_.Exception.Message) "WARN" }
     }
 }
 
@@ -178,7 +214,7 @@ function Find-AntigravityConn {
                 quotaSummaryUrl = "http://127.0.0.1:$port/exa.language_server_pb.LanguageServerService/RetrieveUserQuotaSummary"
                 token           = $m.Groups[1].Value
             }
-            if (Invoke-AntigravityQuotaSummary $conn -or (Invoke-AntigravityStatus $conn)) { return $conn }
+            if ((Invoke-AntigravityQuotaSummary $conn) -or (Invoke-AntigravityStatus $conn)) { return $conn }
         }
     }
     if (-not $anyToken) { $script:agAuthBlocked = $true }
@@ -336,6 +372,7 @@ function Update-Antigravity {
         lastUpdated     = (Get-Date).ToString("o")
     })
     [System.IO.File]::WriteAllText($dataFile, ($state | ConvertTo-Json -Depth 6), $utf8NoBom)
+    $script:lastAgOkAt = $now
     Add-AgHistorySample $models
 }
 
@@ -366,14 +403,30 @@ try {
     Write-Host " Sync API  : ${prefix}api/quota" -ForegroundColor White
     Write-Host " Press Ctrl + C to stop." -ForegroundColor DarkCyan
     Write-Host "========================================================" -ForegroundColor Cyan
+    Write-Log "server started on $prefix (PID $PID)"
+    try { [System.IO.File]::WriteAllText((Join-Path $logDir "serve.pid"), "$PID") } catch {}
 
+    $fatalCount = 0
     while ($listener.IsListening) {
-        # Wait for a request, doing background work (Antigravity poll) every 5 s meanwhile
-        $pending = $listener.BeginGetContext($null, $null)
-        while (-not $pending.AsyncWaitHandle.WaitOne(5000)) { Invoke-Background }
-        $context  = $listener.EndGetContext($pending)
+        # Wait for a request, doing background work (Antigravity poll) every 5 s meanwhile.
+        # Any unexpected error here is logged and the loop continues instead of killing the server.
+        try {
+            Update-Heartbeat
+            $pending = $listener.BeginGetContext($null, $null)
+            while (-not $pending.AsyncWaitHandle.WaitOne(5000)) { Invoke-Background; Update-Heartbeat }
+            $context  = $listener.EndGetContext($pending)
+            $fatalCount = 0
+        } catch {
+            $fatalCount++
+            $script:lastError = "listener: " + $_.Exception.Message
+            Write-Log $script:lastError "ERROR"
+            if ($fatalCount -ge 20) { throw }
+            Start-Sleep -Seconds 2
+            continue
+        }
         $request  = $context.Request
         $response = $context.Response
+        $script:requestCount++
 
         try {
             # CORS allow-list: the dashboard itself, a file:// page (Origin "null"),
@@ -399,8 +452,25 @@ try {
             elseif ($request.HttpMethod -eq "OPTIONS") {
                 $response.StatusCode = 204
             }
+            elseif ($urlPath -eq "/api/health" -and $request.HttpMethod -eq "GET") {
+                $nowMs = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+                $health = [ordered]@{
+                    status         = "ok"
+                    pid            = $PID
+                    now            = $nowMs
+                    startedAt      = $script:startedAt
+                    uptimeSec      = [int](($nowMs - $script:startedAt) / 1000)
+                    requests       = $script:requestCount
+                    lastSnapshotAt = $script:lastSnapshotAt
+                    lastAgOkAt     = $script:lastAgOkAt
+                    agAuthBlocked  = [bool]$script:agAuthBlocked
+                    lastGitSyncAt  = $script:lastGitSyncAt
+                    lastError      = $script:lastError
+                }
+                Send-Json $response ($health | ConvertTo-Json -Compress)
+            }
             elseif ($urlPath -eq "/api/quota" -and $request.HttpMethod -eq "GET") {
-                try { Update-Antigravity } catch { Write-Host ("antigravity: " + $_.Exception.Message) -ForegroundColor DarkYellow }
+                try { Update-Antigravity } catch { Write-Log ("antigravity: " + $_.Exception.Message) "WARN" }
                 Send-Json $response ((Read-State) | ConvertTo-Json -Depth 6 -Compress)
             }
             elseif ($urlPath -eq "/api/history" -and $request.HttpMethod -eq "GET") {
@@ -484,18 +554,24 @@ try {
             }
         }
         catch {
-            Write-Host ("request error: " + $_.Exception.Message) -ForegroundColor Red
+            $em = $_.Exception.Message
+            # client gave up / closed the tab before we answered: harmless
+            if ($em -match 'network name|\uB124\uD2B8\uC6CC\uD06C|1229|64') { Write-Log ("client disconnected: " + $urlPath) "WARN" }
+            else { Write-Log ("request error: " + $em) "ERROR" }
         }
         finally {
-            $response.Close()
+            try { $response.Close() } catch {}
         }
         # Busy dashboards poll every few seconds, so also run the (time-gated) jobs here
-        Invoke-Background
+        try { Invoke-Background } catch { Write-Log ("background: " + $_.Exception.Message) "WARN" }
     }
 }
 catch {
+    Write-Log ("fatal: " + $_.Exception.Message) "ERROR"
     Write-Error $_
+    exit 1
 }
 finally {
+    Write-Log "server stopped (PID $PID)"
     if ($listener.IsListening) { $listener.Stop() }
 }

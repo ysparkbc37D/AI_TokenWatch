@@ -2,7 +2,7 @@
  * AI 토큰 관제 PWA Service Worker (sw.js)
  * Network-First + no-cache 강제 검증: 온라인 시 항상 최신 코드/데이터 반영, 오프라인 시 캐시 폴백
  */
-const CACHE_NAME = 'llm-token-vault-v8';
+const CACHE_NAME = 'llm-token-vault-v9';
 const PRECACHE_ASSETS = [
   './',
   './index.html',

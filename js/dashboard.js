@@ -982,7 +982,7 @@
     const act = localActivity();
     const now = Date.now();
     const dAge = dataAge(now);
-    const srvKind = S.serverOk === false ? 'off' : S.serverOk ? (S.dataSource === 'snapshot' ? (dAge && dAge.age > 6 * HOUR ? 'off' : 'stale') : 'live') : 'wait';
+    const srvKind = S.serverOk === false ? 'off' : S.serverOk ? (S.dataSource === 'snapshot' ? (dAge && dAge.age > 6 * HOUR ? 'off' : dAge && dAge.age <= 75 * MIN ? 'live' : 'stale') : 'live') : 'wait';
     const srvTip = S.serverOk === false
       ? '서버 꺼짐 · 워치독이 10분 안에 자동 재시작합니다'
       : S.dataSource === 'snapshot'
